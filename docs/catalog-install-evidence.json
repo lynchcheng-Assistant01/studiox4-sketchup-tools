@@ -1,0 +1,179 @@
+{
+  "versions": {
+    "face_tiles": "1.12.0",
+    "fillet": "2.5.0",
+    "louvres": "2.4.0",
+    "tubes": "1.4.0"
+  },
+  "native_catalog": {
+    "host": "macOS SketchUp 26.1.257",
+    "configuration": "actual isolated SketchUp Plugins directory, actual GitHub HTTPS and SketchUp installer, visible HtmlDialog buttons",
+    "scenarios": [
+      {
+        "before": [
+          "tubes"
+        ],
+        "after": [
+          "tubes",
+          "louvres"
+        ],
+        "selected": "louvres",
+        "selected_version": "2.3.0",
+        "native_installer_calls": 1,
+        "installed_archive_sha256": "73df7bc85f7f067d35179c8f25248513e6724f7d30c1462ae071fe3c39ce7728",
+        "other_packages_unchanged": true,
+        "restart_geometry": {
+          "rows": 20,
+          "faces": 120,
+          "bad_edges": 0,
+          "volume_mm3": 19200000.0,
+          "original_source_retained": true
+        }
+      },
+      {
+        "before": [
+          "tubes",
+          "louvres"
+        ],
+        "after": [
+          "tubes",
+          "louvres",
+          "fillet"
+        ],
+        "selected": "fillet",
+        "selected_version": "2.5.0",
+        "native_installer_calls": 1,
+        "installed_archive_sha256": "d3a9b5ea706b6e03876d8f3f04d5e637900b63fe811c7ddb3f690098023556e0",
+        "other_packages_unchanged": true,
+        "restart_geometry": {
+          "radius_mm": 60.0,
+          "inset_x_y_mm": [
+            60.0,
+            60.0
+          ],
+          "outer_size_mm": [
+            1000.0,
+            1000.0,
+            700.0
+          ],
+          "faces": 614,
+          "bad_edges": 0,
+          "volume_mm3": 691755642.734,
+          "ideal_volume_mm3": 691945555.198,
+          "same_instance": true
+        }
+      }
+    ]
+  },
+  "production_upgrade": {
+    "native_checksums": {
+      "face_tiles": "e79516026d589b8cd49d914275f1331d1261f1eff44383e0281fd9eff81a8adc",
+      "fillet": "d3a9b5ea706b6e03876d8f3f04d5e637900b63fe811c7ddb3f690098023556e0",
+      "louvres": "63daa0f8e4585c7050411c7f036d84a9e5d7f9e1c9937261c3309ff267094997",
+      "tubes": "8c0f499b22c90e76f1ad5b6d036d25a81ecc8fb2d9398edc0e6502402f813354"
+    },
+    "actual_archives_and_installed_files_match": true,
+    "clean_restart": true,
+    "geometry_regression_suites": 15,
+    "complex_model_and_undo": {
+      "tiles": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 24.06,
+        "count": 128,
+        "clipped": 10,
+        "mm2": 33372765.0,
+        "depth_mm": 10,
+        "volume_mm3": 333727650.0,
+        "expected_mm3": 333727650.0,
+        "extraction": "direct children named 磁磚 only",
+        "open_or_reversed_edges": 0
+      },
+      "fillet": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 7.12,
+        "faces": 614,
+        "linked_capitals_preserved": 3,
+        "inset_mm": 80.0,
+        "volume_mm3": 5570336867.969,
+        "smooth_expected_mm3": 5571019130.061,
+        "tolerance_fraction": 0.001,
+        "open_or_reversed_edges": 0
+      },
+      "louvres": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 27.68,
+        "rows": 61,
+        "segments": 82,
+        "volume_mm3": 120994890.784,
+        "expected_mm3": 120994890.784,
+        "open_or_reversed_edges": 0
+      },
+      "tubes": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 22.06,
+        "segments": 144,
+        "miters": 143,
+        "faces": 1730,
+        "length_mm": 26762.844,
+        "volume_mm3": 72259678.771,
+        "expected_mm3": 72259678.771,
+        "open_or_reversed_edges": 0
+      }
+    }
+  },
+  "windows_simulation": {
+    "scope": "Windows x64 Ruby in Wine. SketchUp API, menu/HtmlDialog callbacks, HTTP and the installer boundary are substitutes. Actual RBZ bytes are extracted by Windows Ruby and written through Win32.",
+    "ruby": "ruby 3.0.7p220 (2024-04-23 revision 724a071175) [x64-mingw32]",
+    "wine": "wine-11.0",
+    "checked_scenarios": [
+      "single-face_tiles",
+      "single-fillet",
+      "single-louvres",
+      "single-tubes",
+      "pair-face_tiles+fillet-new",
+      "pair-face_tiles+fillet-old-first",
+      "pair-face_tiles+fillet-new-first",
+      "pair-face_tiles+louvres-new",
+      "pair-face_tiles+louvres-old-first",
+      "pair-face_tiles+louvres-new-first",
+      "pair-face_tiles+tubes-new",
+      "pair-face_tiles+tubes-old-first",
+      "pair-face_tiles+tubes-new-first",
+      "pair-fillet+louvres-new",
+      "pair-fillet+louvres-old-first",
+      "pair-fillet+louvres-new-first",
+      "pair-fillet+tubes-new",
+      "pair-fillet+tubes-old-first",
+      "pair-fillet+tubes-new-first",
+      "pair-louvres+tubes-new",
+      "pair-louvres+tubes-old-first",
+      "pair-louvres+tubes-new-first",
+      "v1-only-single",
+      "v1-only-pair",
+      "state-inventory",
+      "state-unknown",
+      "http-guards",
+      "install-missing",
+      "install-restart",
+      "update-loaded"
+    ],
+    "passed": true,
+    "windows_desktop_tested": false
+  },
+  "public_releases": {
+    "studiox4-sketchup-tools": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.2.2",
+    "studiox4-face-tiles": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.12.0"
+  },
+  "release_propagation": {
+    "initial_isolated_check_briefly_returned_previous_tags": true,
+    "previous_http_cache_restored_and_production_endpoints_rechecked": true,
+    "official_tags_on_original_and_repeated_checks": {
+      "studiox4-face-tiles": "v1.12.0",
+      "studiox4-sketchup-tools": "v2026.12.2.2"
+    }
+  }
+}
