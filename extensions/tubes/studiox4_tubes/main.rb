@@ -20,12 +20,13 @@
 
 # ⚠ 一律用 Sketchup.require 且不帶副檔名 —— Extension Warehouse 加密後檔案會變 .rbe。
 Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
+Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
 
 module StudioX4
 module Tubes
 
-  VERSION  = '1.2.1'
+  VERSION  = '1.3.0'
   TOOLNAME = 'X4線轉管系統'
 
   MIN_MM  = 0.1
@@ -900,7 +901,7 @@ module Tubes
 
   unless file_loaded?(__FILE__)
     # 共用同一個 Extensions › StudioX4 分頁 —— 不要自己 add_submenu
-    StudioX4.menu.add_item('線轉管／型材…') { prompt }
+    StudioX4.menu.add_item('線轉管／型材…') { StudioX4.with_modeling_command { prompt } }
     # 「關於」由共用層統一放在分頁最後，每支外掛不要各放一個
     StudioX4.register_tool(TOOLNAME, VERSION) if StudioX4.respond_to?(:register_tool)
     file_loaded(__FILE__)

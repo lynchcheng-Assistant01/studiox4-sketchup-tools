@@ -11,12 +11,13 @@
 
 # ⚠ 一律用 Sketchup.require 且不帶副檔名 —— Extension Warehouse 加密後檔案會變 .rbe。
 Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
+Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 Sketchup.require(File.join(File.dirname(__FILE__), 'section_mesh'))
 
 module StudioX4
 module Louvres
 
-  VERSION    = '2.2.0'
+  VERSION    = '2.3.0'
   TOOLNAME   = 'X4格柵/百葉系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -500,7 +501,7 @@ module Louvres
   unless file_loaded?(__FILE__)
     # 共用同一個 Extensions › StudioX4 分頁 —— 不要自己 add_submenu
     m = StudioX4.respond_to?(:menu) ? StudioX4.menu : UI.menu('Extensions').add_submenu('StudioX4')
-    m.add_item('格柵/百葉…') { prompt }
+    m.add_item('格柵/百葉…') { StudioX4.with_modeling_command { prompt } }
     # 「關於」由共用層統一放在分頁最後，每支外掛不要各放一個
     StudioX4.register_tool(TOOLNAME, VERSION) if StudioX4.respond_to?(:register_tool)
     file_loaded(__FILE__)

@@ -23,7 +23,7 @@ module StudioX4
                         '有自動接頭、只做斜接、只保留直通三種模式。' \
                         '斷面可沿路徑平行移送或鎖垂直，支援封口和保留開口。' \
                         '產生的群組帶 StudioX4 數位戳印。https://www.studiox4.com'
-      ext.version   = '1.2.1'
+      ext.version   = '1.3.0'
       ext.creator   = 'StudioX4 乘四建築師事務所（www.studiox4.com）'
       ext.copyright = '© 2026 StudioX4 — https://www.studiox4.com'
       Sketchup.register_extension(ext, true)

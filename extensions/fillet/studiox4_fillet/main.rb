@@ -7,11 +7,12 @@
 # 選實體上的邊 → 做 3D 圓角（滾球法）或倒角。細節見 solid.rb。
 #
 Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
+Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 
 module StudioX4
 module Fillet
 
-  VERSION    = '2.3.1'
+  VERSION    = '2.4.0'
   TOOLNAME   = 'X4圓角倒角系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -213,7 +214,7 @@ module Fillet
   unless file_loaded?(__FILE__)
     Sketchup.require(File.join(File.dirname(__FILE__), 'solid'))
     m = StudioX4.respond_to?(:menu) ? StudioX4.menu : UI.menu('Extensions').add_submenu('StudioX4')
-    m.add_item('圓角倒角…') { prompt_solid }
+    m.add_item('圓角倒角…') { StudioX4.with_modeling_command { prompt_solid } }
     # 「關於」由共用層統一放在分頁最後，每支外掛不要各放一個
     StudioX4.register_tool(TOOLNAME, VERSION) if StudioX4.respond_to?(:register_tool)
     file_loaded(__FILE__)

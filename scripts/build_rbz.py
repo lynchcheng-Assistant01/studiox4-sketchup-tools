@@ -7,6 +7,24 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+UPDATE_FILES = ('update_entry.rb', 'update_service.rb', 'update_panel.rb')
+
+
+def sync_updater(sources, write=False):
+    # All standalone RBZs ship the same update center. The tube extension
+    # owns the checked-in reference copy, including the lazy-loading entry.
+    canonical = ROOT / 'extensions/tubes/studiox4_tubes'
+    for filename in UPDATE_FILES:
+        reference = (canonical / filename).read_bytes()
+        for name, source in sources.items():
+            target = source / ('studiox4_' + name) / filename
+            if target.is_file() and target.read_bytes() == reference:
+                continue
+            if not write:
+                raise ValueError(f'{target}: update center differs; run the build with --sync-updater')
+            target.write_bytes(reference)
+
+
 def package(source, name, output, release_date):
     slug = 'studiox4_' + name
     loader = source / (slug + '.rb')
@@ -33,10 +51,13 @@ if __name__ == '__main__':
     parser.add_argument('--date', required=True, type=date.fromisoformat, help='YYYY-MM-DD')
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--face-tiles', type=Path, help='Optional studiox4-face-tiles source checkout')
+    parser.add_argument('--sync-updater', action='store_true',
+                        help='Copy the reference update center into the selected source trees before building')
     args = parser.parse_args()
     args.output.mkdir(exist_ok=True, parents=True)
     sources = {name: ROOT / 'extensions' / name for name in ('fillet', 'louvres', 'tubes')}
     if args.face_tiles:
         sources['face_tiles'] = args.face_tiles
+    sync_updater(sources, write=args.sync_updater)
     for plugin, directory in sources.items():
         print(package(directory, plugin, args.output, args.date))

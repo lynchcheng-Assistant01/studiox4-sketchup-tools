@@ -1,0 +1,549 @@
+# frozen_string_literal: true
+
+require 'minitest/autorun'
+require 'minitest/mock'
+require_relative '../extensions/tubes/studiox4_tubes/update_service'
+
+module UI
+  def self.start_timer(*) end
+  def self.stop_timer(*) end
+end
+
+class ModelingUpdateServiceTest < Minitest::Test
+  Service = StudioX4::ModelingUpdatesV1::Service
+  OWNER = 'lynchcheng-Assistant01'
+  TILES_REPO = "#{OWNER}/studiox4-face-tiles"
+  FAMILY_REPO = "#{OWNER}/studiox4-sketchup-tools"
+  FAMILY_TAG = 'v2026.12.1.2'
+  BYTES = 'verified binary update'.b.freeze
+
+  class Fixture < Service
+    attr_reader :requests, :installs
+    attr_accessor :installer
+
+    def initialize(**callbacks)
+      super(**callbacks)
+      @requests = []
+      @installs = []
+      @installer = ->(_path) { true }
+    end
+
+    def reply(request, value = nil, error = nil)
+      request[:callback].call(value, error)
+    end
+
+    private
+
+    def fetch(url, limit, kind, &callback)
+      @requests << { url: url, limit: limit, kind: kind, callback: callback }
+    end
+
+    def install_archive(path)
+      @installs << [path, File.binread(path)]
+      @installer.call(path)
+    end
+  end
+
+  def setup
+    @versions = { 'face_tiles' => '1.9.99', 'fillet' => '2.3.1', 'louvres' => '2.2.0', 'tubes' => '1.2.2' }
+    @busy = false
+    @published = []
+    @on_publish = nil
+    @service = Fixture.new(installed: -> { @versions }, busy: -> { @busy },
+                           publish: -> { @published << @service.state; @on_publish.call if @on_publish })
+  end
+
+  def asset(id, version, repo, tag, bytes = BYTES, **changes)
+    filename = "studiox4-#{id.tr('_', '-')}-v#{version}.rbz"
+    {
+      'name' => filename,
+      'browser_download_url' => "https://github.com/#{repo}/releases/download/#{tag}/#{filename}",
+      'state' => 'uploaded', 'size' => bytes.bytesize, 'digest' => "sha256:#{Digest::SHA256.hexdigest(bytes)}"
+    }.merge(changes.transform_keys(&:to_s))
+  end
+
+  def tiles_release(tag = 'v1.10.2', **changes)
+    release(tag, [asset('face_tiles', tag.delete_prefix('v'), TILES_REPO, tag)], **changes)
+  end
+
+  def family_release(**changes)
+    release(FAMILY_TAG, [asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG),
+                         asset('louvres', '2.2.0', FAMILY_REPO, FAMILY_TAG),
+                         asset('tubes', '1.2.1', FAMILY_REPO, FAMILY_TAG)], **changes)
+  end
+
+  def release(tag, assets, **changes)
+    {
+      'tag_name' => tag, 'draft' => false, 'prerelease' => false,
+      'body' => '  更新說明 <文字>  ', 'assets' => assets
+    }.merge(changes.transform_keys(&:to_s))
+  end
+
+  def repo_request(repo)
+    @service.requests.reverse.find { |req| req[:url] == "https://api.github.com/repos/#{repo}/releases/latest" }
+  end
+
+  def row(id)
+    @service.state[:rows].find { |item| item[:id] == id }
+  end
+
+  def reply_repos(tiles = tiles_release, family = family_release)
+    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles)) if repo_request(TILES_REPO)
+    @service.reply(repo_request(FAMILY_REPO), JSON.generate(family)) if repo_request(FAMILY_REPO)
+  end
+
+  def check_repos
+    @service.check
+    reply_repos
+  end
+
+  def test_two_repo_requests_with_individual_numeric_versions
+    assert_equal 'idle', row('face_tiles')[:phase]
+    @service.check
+    @service.check
+    assert @service.state[:checking]
+    assert_equal 2, @service.requests.length
+    assert_equal %w[face_tiles fillet louvres tubes], @service.state[:rows].map { |r| r[:id] }
+    assert_equal 'X4格柵/百葉系統', row('louvres')[:name]
+    reply_repos
+    refute @service.state[:checking]
+    assert_equal %w[available available current current], @service.state[:rows].map { |r| r[:phase] }
+    assert_equal '1.10.2', row('face_tiles')[:version]
+    assert_equal '2.3.2', row('fillet')[:version]
+    assert_equal '更新說明 <文字>', row('fillet')[:notes]
+    @service.install('louvres')
+    @service.install('tubes')
+    @service.install('unknown')
+    assert_equal 2, @service.requests.length
+  end
+
+  def test_valid_latest_family_tag_and_missing_asset_are_handled_per_row
+    @service.check
+    reply_repos(tiles_release, family_release(assets: family_release['assets'].first(1)))
+    assert_equal 'available', row('fillet')[:phase]
+    assert_equal 'error', row('louvres')[:phase]
+    assert_equal 'error', row('tubes')[:phase]
+  end
+
+  def test_invalid_release_flags_and_tags_are_rejected
+    [
+      tiles_release(draft: true), tiles_release(prerelease: true), tiles_release(draft: nil),
+      tiles_release('v1.10.2-alpha.1'), tiles_release('1.10.2'), tiles_release('v01.10.2')
+    ].each do |release|
+      @service.check
+      reply_repos(release, family_release(tag_name: 'v2026.12.1-beta'))
+      assert_equal 'error', row('face_tiles')[:phase]
+      assert_equal 'error', row('fillet')[:phase]
+      refute @service.state[:checking]
+    end
+  end
+
+  def test_asset_exact_name_upload_url_digest_and_size
+    bad_assets = [
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, name: 'StudioX4-Fillet-v2.3.2.rbz'),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, browser_download_url: 'https://example.test/file.rbz'),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, state: 'new'),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, digest: nil),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, digest: "sha512:#{'a' * 64}"),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, size: 0),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, size: '1024'),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, size: 100 * 1024 * 1024)
+    ]
+    bad_assets.each do |bad|
+      @service.check
+      reply_repos(tiles_release, family_release(assets: [bad, family_release['assets'].last]))
+      assert_equal 'error', row('fillet')[:phase]
+      assert_equal 'current', row('tubes')[:phase]
+    end
+  end
+
+  def test_duplicate_latest_candidates_and_dedicated_tag_asset_mismatch
+    @service.check
+    shared = family_release['assets'].first
+    family = family_release(assets: [shared, shared.dup])
+    tiles = tiles_release(assets: [asset('face_tiles', '1.10.3', TILES_REPO, 'v1.10.2')])
+    reply_repos(tiles, family)
+    assert_equal 'error', row('face_tiles')[:phase]
+    assert_equal 'error', row('fillet')[:phase]
+  end
+
+  def test_status_recovers_after_error_and_discards_duplicate_callbacks
+    @service.check
+    first_tiles = repo_request(TILES_REPO)
+    first_family = repo_request(FAMILY_REPO)
+    @service.reply(first_tiles, nil, '連線逾時')
+    assert @service.state[:checking]
+    @service.reply(first_family, '{bad json')
+    refute @service.state[:checking]
+    assert_equal 'error', row('fillet')[:phase]
+    assert_equal 'error', row('face_tiles')[:phase]
+    @service.check
+    @service.reply(first_tiles, JSON.generate(tiles_release))
+    @service.reply(first_family, JSON.generate(family_release))
+    assert_equal 'checking', row('fillet')[:phase]
+    reply_repos
+    assert_equal 'available', row('face_tiles')[:phase]
+  end
+
+  def test_continue_other_tools_after_retaining_restart_status
+    check_repos
+    @service.install(:fillet)
+    pending = @service.requests.last
+    assert_equal :asset, pending[:kind]
+    assert_equal BYTES.bytesize, pending[:limit]
+    assert @service.state[:installing]
+    @service.install(:fillet)
+    @service.install(:face_tiles)
+    @service.check
+    assert_equal 3, @service.requests.length
+    2.times { @service.reply(pending, BYTES) }
+    assert_equal 1, @service.installs.length
+    assert_equal BYTES, @service.installs.first.last
+    refute File.exist?(@service.installs.first.first)
+    refute File.directory?(File.dirname(@service.installs.first.first))
+    assert_equal 'installed', row('fillet')[:phase]
+    refute @service.state[:installing]
+    @service.check
+    reply_repos
+    assert_equal 'installed', row('fillet')[:phase]
+    assert_equal 'available', row('face_tiles')[:phase]
+    @service.install('face_tiles')
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 2, @service.installs.length
+    assert_equal %w[installed installed], [row('face_tiles')[:phase], row('fillet')[:phase]]
+  end
+
+  def test_download_verifies_length_and_hash_before_creating_file
+    [BYTES[1..-1], ('z' * BYTES.bytesize).b].each do |corrupt|
+      check_repos
+      @service.install('fillet')
+      @service.reply(@service.requests.last, corrupt)
+      assert_equal 'error', row('fillet')[:phase]
+      assert_match(/SHA-256/, row('fillet')[:message])
+      refute @service.state[:installing]
+      assert_empty @service.installs
+    end
+  end
+
+  def test_defers_when_busy_before_download_during_download_and_at_install_notification
+    check_repos
+    @busy = true
+    @service.install('fillet')
+    assert_equal 2, @service.requests.length
+    assert_equal 'available', row('fillet')[:phase]
+
+    @busy = false
+    @service.install('fillet')
+    @busy = true
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 'available', row('fillet')[:phase]
+    assert_empty @service.installs
+
+    @busy = false
+    @on_publish = -> { @busy = true if row('fillet')[:phase] == 'installing' }
+    @service.install('fillet')
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 'available', row('fillet')[:phase]
+    assert_empty @service.installs
+    refute @service.state[:installing]
+  end
+
+  def test_external_version_change_blocks_downgrade_during_download
+    check_repos
+    @service.install('fillet')
+    @versions['fillet'] = '2.10.0'
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 'current', row('fillet')[:phase]
+    assert_equal '2.10.0', row('fillet')[:installed]
+    assert_empty @service.installs
+  end
+
+  def test_declined_and_plain_exception_from_installer_clean_up
+    [->(_path) { false }, ->(_path) { raise Exception, 'archive failure' },
+     ->(_path) { raise Interrupt }].each do |installer|
+      check_repos
+      @service.installer = installer
+      @service.install('fillet')
+      @service.reply(@service.requests.last, BYTES)
+      assert_equal 'error', row('fillet')[:phase]
+      refute @service.state[:installing]
+      refute File.directory?(File.dirname(@service.installs.last.first))
+    end
+  end
+
+  def test_late_load_and_closed_panel_have_persistent_state
+    @versions.replace('fillet' => '2.3.1')
+    assert_equal 1, @service.state[:rows].length
+    @service.check
+    assert_equal 1, @service.requests.length
+    @versions['louvres'] = '2.1.0'
+    assert_equal 'checking', row('louvres')[:phase]
+    @on_publish = -> { raise 'dialog is closed' }
+    @service.reply(repo_request(FAMILY_REPO), JSON.generate(family_release))
+    assert_equal 'available', row('fillet')[:phase]
+    assert_equal 'available', row('louvres')[:phase]
+    @versions['face_tiles'] = '1.10.0'
+    assert_equal 'idle', row('face_tiles')[:phase]
+    @on_publish = nil
+    @service.check
+    reply_repos
+    assert_equal 'available', row('face_tiles')[:phase]
+  end
+
+  def test_only_valid_running_version_can_be_updated
+    @versions.replace('fillet' => '2.3.1-beta', 'other' => '1.0.0')
+    @service.check
+    assert_empty @service.requests
+    assert_equal ['fillet'], @service.state[:rows].map { |row| row[:id] }
+    assert_equal 'error', row('fillet')[:phase]
+  end
+
+  def test_state_snapshots_and_same_revision_reload
+    check_repos
+    snap = @service.state
+    snap[:rows].first[:phase].replace('fake')
+    snap[:rows].first[:id].replace('fake')
+    assert_equal 'available', row('face_tiles')[:phase]
+    previous = Service.instance_method(:check)
+    load File.expand_path('../extensions/tubes/studiox4_tubes/update_service.rb', __dir__)
+    assert_equal previous, Service.instance_method(:check)
+  end
+  def test_reentrant_notification_during_busy_does_not_republish
+    check_repos
+    @busy = true
+    count = 0
+    @on_publish = lambda do
+      count += 1
+      @service.install('fillet') if count == 1
+    end
+    @service.install('fillet')
+    assert_equal 1, count
+    assert_equal 'available', row('fillet')[:phase]
+    assert_empty @service.installs
+  end
+
+  def test_download_with_malformed_live_version_fails_closed
+    check_repos
+    @service.install('fillet')
+    impostor = Object.new
+    def impostor.to_s
+      '2.3.1'
+    end
+    @versions['fillet'] = impostor
+    @service.reply(@service.requests.last, BYTES)
+    assert_empty @service.installs
+    assert_equal 'error', row('fillet')[:phase]
+  end
+
+  def test_non_utf8_metadata_does_not_leave_rows_stuck
+    @service.check
+    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release).b.sub('1.10.2', "\xFF".b))
+    @service.reply(repo_request(FAMILY_REPO), JSON.generate(family_release))
+    assert_equal 'error', row('face_tiles')[:phase]
+    assert_equal 'available', row('fillet')[:phase]
+    refute @service.state[:checking]
+  end
+
+end
+
+module Sketchup
+  module Http
+    class Request
+      class << self
+        attr_accessor :recorded, :start_value
+      end
+
+      attr_reader :url, :cancel_count
+      attr_accessor :headers
+
+      def initialize(url)
+        @url = url
+        @cancel_count = 0
+        self.class.recorded << self
+      end
+
+      def start(&handler)
+        @handler = handler
+        self.class.start_value
+      end
+
+      def respond(code, body = nil, headers = {})
+        @handler.call(self, Struct.new(:status_code, :body, :headers).new(code, body, headers))
+      end
+
+      def cancel
+        @cancel_count += 1
+        respond(0)
+      end
+    end
+  end
+end
+
+class ModelingGithubHttpTest < Minitest::Test
+  NativeRequest = Sketchup::Http::Request
+  Publisher = StudioX4::ModelingUpdatesV1::GithubHttp
+  API_URL = 'https://api.github.com/repos/lynchcheng-Assistant01/studiox4-face-tiles/releases/latest'
+  ASSET_URL = 'https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.10.2/studiox4-face-tiles-v1.10.2.rbz'
+
+  def setup
+    NativeRequest.recorded = []
+    NativeRequest.start_value = true
+    @http = Publisher.new
+    @completions = []
+    @timers = {}
+    @retired = []
+  end
+
+  def timers(&block)
+    schedule = lambda do |seconds, repeat, &callback|
+      assert_equal 60, seconds
+      refute repeat
+      serial = @timers.length + @retired.length + 1
+      @timers[serial] = callback
+      serial
+    end
+    stop = lambda do |id|
+      @retired << id
+      @timers.delete(id)
+    end
+    UI.stub(:start_timer, schedule) do
+      UI.stub(:stop_timer, stop, &block)
+    end
+  end
+
+  def fetch(url, kind, limit = 24)
+    @http.fetch(url, limit, kind) { |bytes, error| @completions << [bytes, error] }
+  end
+
+  def requests
+    NativeRequest.recorded
+  end
+
+  def test_follows_only_exposed_trusted_redirect_hops_and_consumes_once
+    timers do
+      fetch(ASSET_URL, :asset)
+      original = requests.first
+      original.respond(302, '', 'LoCaTiOn' => 'https://release-assets.githubusercontent.com/signed/file?token=short')
+      redirect = requests.last
+      assert_equal 'https://release-assets.githubusercontent.com/signed/file?token=short', redirect.url
+      assert_equal 'application/octet-stream', redirect.headers['Accept']
+      original.respond(200, 'duplicate')
+      redirect.respond(200, 'verified')
+      redirect.respond(200, 'duplicate')
+      assert_equal [['verified', nil]], @completions
+      assert_empty @timers
+    end
+  end
+
+  def test_release_accepts_relative_api_redirect_without_trusting_other_hosts
+    timers do
+      fetch(API_URL, :release)
+      requests.first.respond(301, nil, 'Location' => '/repositories/1/releases/latest')
+      assert_equal 'https://api.github.com/repositories/1/releases/latest', requests.last.url
+      assert_equal 'application/vnd.github+json', requests.last.headers['Accept']
+      requests.last.respond(302, nil, 'Location' => 'https://objects.githubusercontent.com/release.json')
+      assert_equal 2, requests.length
+      assert_match(/轉址無效/, @completions.last.last)
+      assert_empty @timers
+    end
+  end
+
+  def test_rejects_non_https_nonstandard_port_userinfo_and_impostor_hosts
+    rejected = [
+      'http://release-assets.githubusercontent.com/path',
+      'https://release-assets.githubusercontent.com:9443/path',
+      'https://user@github.com/path',
+      'https://release-assets.githubusercontent.com.example.test/path',
+      'https://example.test/path',
+      'ftp://objects.githubusercontent.com/path',
+      ''
+    ]
+    timers do
+      rejected.each do |address|
+        count = requests.length
+        fetch(ASSET_URL, :asset)
+        requests.last.respond(307, nil, 'Location' => address)
+        assert_equal count + 1, requests.length
+        assert_match(/轉址無效/, @completions.last.last)
+      end
+      assert_equal rejected.length, @completions.length
+      assert_empty @timers
+    end
+  end
+
+  def test_rejects_untrusted_initial_url_without_native_request
+    timers do
+      fetch('https://example.test/asset', :asset)
+      assert_empty requests
+      assert_match(/轉址無效/, @completions.last.last)
+      assert_empty @timers
+    end
+  end
+
+  def test_limits_redirect_count_and_detects_loops
+    timers do
+      fetch(ASSET_URL, :asset)
+      5.times do |i|
+        requests.last.respond(308, nil, 'Location' => "https://objects.githubusercontent.com/chunk/#{i}")
+      end
+      assert_equal 5, requests.length
+      assert_match(/次數過多/, @completions.last.last)
+      fetch(ASSET_URL, :asset)
+      requests.last.respond(302, nil, 'Location' => ASSET_URL)
+      assert_equal 6, requests.length
+      assert_match(/次數過多/, @completions.last.last)
+      assert_empty @timers
+    end
+  end
+
+  def test_timeout_cancels_only_current_hop_and_ignores_callbacks
+    timers do
+      fetch(ASSET_URL, :asset)
+      original = requests.first
+      original.respond(302, '', 'Location' => 'https://objects.githubusercontent.com/pending')
+      redirect = requests.last
+      timer = @timers.values.first
+      timer.call
+      timer.call
+      original.respond(200, 'old')
+      redirect.respond(200, 'late')
+      assert_match(/逾時/, @completions.last.last)
+      assert_equal 1, @completions.length
+      assert_equal 1, redirect.cancel_count
+      assert_equal 0, original.cancel_count
+      assert_empty @timers
+      fetch(ASSET_URL, :asset)
+      requests.last.respond(200, 'retry worked')
+      assert_equal ['retry worked', nil], @completions.last
+    end
+  end
+
+  def test_rejects_body_limit_http_failure_and_operator_can_retry
+    timers do
+      fetch(API_URL, :release, 4)
+      requests.last.respond(200, 'oversized')
+      assert_match(/大小不符/, @completions.last.last)
+      fetch(API_URL, :release, 8)
+      requests.last.respond(503, 'unavailable')
+      assert_match(/503/, @completions.last.last)
+      fetch(API_URL, :release, 8)
+      requests.last.respond(0)
+      assert_match(/無法連線/, @completions.last.last)
+      fetch(API_URL, :release, 8)
+      requests.last.respond(200, '{}')
+      assert_equal ['{}', nil], @completions.last
+      assert_empty @timers
+    end
+  end
+
+  def test_native_request_cannot_start_and_timer_gets_released
+    timers do
+      NativeRequest.start_value = false
+      fetch(API_URL, :release)
+      requests.last.respond(200, 'late')
+      assert_match(/無法連線/, @completions.last.last)
+      assert_equal 1, @completions.length
+      assert_empty @timers
+    end
+  end
+end
