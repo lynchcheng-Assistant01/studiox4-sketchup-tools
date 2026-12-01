@@ -1,0 +1,510 @@
+# ============================================================================
+#  X4格柵/百葉系統 (StudioX4 Louvres & Screens)
+#  © 2026 StudioX4 乘四建築師事務所 — https://www.studiox4.com
+#  作者：程禮譽 Lynch Cheng / StudioX4
+# ============================================================================
+#
+# 選一個（或多個）面 → 設定參數 → 長出格柵／百葉。葉片是 3D 實體。
+#
+# 依來源面的外輪廓與洞口，裁切水平或傾斜的葉片截面。
+# 只建封閉外殼，截面計算見 section_mesh.rb。
+
+# ⚠ 一律用 Sketchup.require 且不帶副檔名 —— Extension Warehouse 加密後檔案會變 .rbe。
+Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
+Sketchup.require(File.join(File.dirname(__FILE__), 'section_mesh'))
+
+module StudioX4
+module Louvres
+
+  VERSION    = '2.2.0'
+  TOOLNAME   = 'X4格柵/百葉系統'
+  AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
+  URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
+  COPYRIGHT  = defined?(StudioX4::COPYRIGHT)  ? StudioX4::COPYRIGHT  : '© 2026 StudioX4'
+  STAMP_DICT = defined?(StudioX4::STAMP_DICT) ? StudioX4::STAMP_DICT : 'StudioX4'
+
+  MIN_MM   = 0.5
+  MAX_MM   = 10_000.0
+  MAX_TILT = 85.0        # 再大就快跟面平行了
+  WARN_N   = 2000        # 葉片數量提醒
+  MAX_ROWS = 20_000
+
+  MAT_KEY = '格柵'
+  MAT_RGB = [196, 198, 200]
+
+  # 方向：水平 0°、垂直 90°、中間任意角度
+  DIR_MODES = [
+    [:horizontal, '水平（0 度）'],
+    [:vertical,   '垂直（90 度）'],
+    [:custom,     '自訂角度（用下面那格填）']
+  ]
+  SIDE_MODES = [
+    [:front,  '面的前面'],
+    [:middle, '面的中間'],
+    [:back,   '面的背面']
+  ]
+  ALIGN_MODES = [
+    [:start,  '從起點排'],
+    [:center, '置中'],
+    [:end,    '貼終點']
+  ]
+  FIELD_LABELS = {
+    dir: '方向',
+    dir_deg: '自訂方向角度（°）',
+    width: '格柵面寬（mm）',
+    depth: '格柵深度（mm）',
+    gap: '格柵淨間隔（mm）',
+    tilt: '葉片傾角（°）',
+    side: '格柵起始面',
+    align: '格柵排列對齊'
+  }.freeze
+
+  DEF = { dir: :horizontal, dir_deg: 0.0, width: 20.0, depth: 40.0,
+          gap: 20.0, tilt: 0.0, side: :front, align: :start }.freeze
+
+  FacePlan = Struct.new(:origin, :run, :span, :normal, :mesh, :start, :rows, :work_estimate)
+
+  # ---- 除錯掛勾（測試腳本用）----
+  def self.dbg=(pr); @dbg = pr; end
+  def self.dbg(m); @dbg.call(m) if @dbg; end
+
+  def self.mm(v); v.to_f.mm; end
+  def self.to_mm(len); len.to_f / 1.mm; end
+  def self.vscale(v, k); Geom::Vector3d.new(v.x * k, v.y * k, v.z * k); end
+  def self.vsub(a, b);   Geom::Vector3d.new(a.x - b.x, a.y - b.y, a.z - b.z); end
+
+  def self.unit(v)
+    return nil unless v
+    l = v.length.to_f
+    return nil if l < 1e-9
+    Geom::Vector3d.new(v.x / l, v.y / l, v.z / l)
+  end
+
+  def self.material(model)
+    StudioX4.material(model, MAT_KEY, MAT_RGB)
+  end
+
+  # ============================ 面的座標系 ============================
+  # n = 面的法向（＝「前」）／hh = 面內的水平軸／vv = 面內的「上」
+  # 水平面（棚架那種）沒有「上」可言 → 用最長邊當 hh。
+  def self.frame(face)
+    n = face.normal
+    z = Geom::Vector3d.new(0, 0, 1)
+    if n.z.abs > 0.999
+      e = face.outer_loop.edges.max_by { |x| x.length.to_f }
+      d = e ? unit(vsub(e.end.position, e.start.position)) : nil
+      d ||= Geom::Vector3d.new(1, 0, 0)
+      hh = unit(vsub(d, vscale(n, d % n)))
+    else
+      hh = unit(z * n)
+    end
+    return nil unless hh
+    vv = unit(n * hh)
+    return nil unless vv
+    { n: n, hh: hh, vv: vv, org: face.bounds.center.project_to_plane(face.plane) }
+  end
+
+  # 方向角 θ：葉片長向 run = cosθ·hh + sinθ·vv；排列方向 span 與它垂直。
+  # θ=0 → 水平葉片、往上排；θ=90 → 垂直葉片、往側邊排。
+  def self.axes(fr, deg)
+    t = deg * Math::PI / 180.0
+    c = Math.cos(t); s = Math.sin(t)
+    run  = unit(Geom::Vector3d.new(fr[:hh].x * c + fr[:vv].x * s,
+                                   fr[:hh].y * c + fr[:vv].y * s,
+                                   fr[:hh].z * c + fr[:vv].z * s))
+    span = unit(fr[:n] * run)
+    [run, span]
+  end
+
+  # ============================ 葉片斷面 ============================
+  # 回傳 [斷面多邊形 [[x(法向), y(span)], …], 沿 span 佔的高度 bh]
+  #   矩形 = 深度 × 面寬，繞葉片長軸轉 tilt 度，再依「起始面」前後位移。
+  def self.blade_section(o)
+    a  = o[:tilt] * Math::PI / 180.0
+    ca = Math.cos(a); sa = Math.sin(a)
+    dp = o[:depth]
+    wd = o[:width]
+    return nil if dp <= mm(0.05) || wd <= mm(0.05)
+    rect = [[0.0, 0.0], [dp, 0.0], [dp, wd], [0.0, wd]]
+    rot = rect.map { |x, y| [x * ca + y * sa, -x * sa + y * ca] }
+    xs = rot.map { |p| p[0] }
+    ys = rot.map { |p| p[1] }
+    shift = case o[:side]
+            when :front  then -xs.min
+            when :back   then -xs.max
+            else              -(xs.min + xs.max) * 0.5
+            end
+    [rot.map { |x, y| [x + shift, y - ys.min] }, ys.max - ys.min]
+  end
+
+  def self.row_layout(qmin, qmax, height, pitch, align, tol)
+    available = qmax - qmin - height
+    return [0, qmin] if available < -tol
+
+    count = ((available + tol) / pitch).floor + 1
+    margin = [available - (count - 1) * pitch, 0.0].max
+    offset = case align
+             when :center then margin * 0.5
+             when :end    then margin
+             else              0.0
+             end
+    [count, qmin + offset]
+  end
+
+  def self.face_plan(face, options, height, pitch)
+    fr = frame(face)
+    raise '無法取得來源面的排列方向。' unless fr
+    run, span = axes(fr, options[:dir_deg])
+    loops = face.loops.map do |loop|
+      loop.vertices.map do |vertex|
+        d = vertex.position - fr[:org]
+        [(d % run).to_f, (d % span).to_f]
+      end
+    end
+    low, high = loops.flat_map { |points| points.map(&:last) }.minmax
+    rows, start = row_layout(low, high, height, pitch, options[:align], mm(0.05).to_f)
+    # Overlapping aperture bands can have far more faces than the row count.
+    # This conservative estimate is used only for a cancellable UI warning.
+    estimate = rows * 6 + loops.sum(&:length) * loops.length * 4
+    FacePlan.new(fr[:org], run, span, fr[:n], SectionMesh.new(loops), start, rows, estimate)
+  end
+
+  def self.solid_face(writer, points)
+    vertices = points.uniq
+    raise '裁切面小於可建模的精度。' if vertices.length < 3
+    face = writer.add_face(vertices)
+    raise 'SketchUp 無法寫入裁切面。' unless face && face.valid?
+    # SketchUp can reverse newly inserted bottom faces on the ground plane.
+    # Match the orientation of our closed shell, including collinear outline points.
+    origin = vertices.first
+    nx = ny = nz = 0.0
+    vertices.drop(1).each_cons(2) do |a, b|
+      cross = (a - origin) * (b - origin)
+      nx += cross.x
+      ny += cross.y
+      nz += cross.z
+    end
+    normal = Geom::Vector3d.new(nx, ny, nz)
+    raise '葉片輪廓沒有可用面積。' if normal.length.to_f <= 1e-12
+    face.reverse! if (face.normal % normal).negative?
+    face
+  end
+
+  def self.write_polygons(writer, polygons, plan, origin, scale)
+    points = {}
+    polygons.each do |polygon|
+      vertices = polygon.map do |key|
+        points[key] ||= begin
+          s, q, d = key
+          Geom::Point3d.new(origin.x + scale * (plan.run.x * s + plan.span.x * q + plan.normal.x * d),
+                            origin.y + scale * (plan.run.y * s + plan.span.y * q + plan.normal.y * d),
+                            origin.z + scale * (plan.run.z * s + plan.span.z * q + plan.normal.z * d))
+        end
+      end
+      solid_face(writer, vertices)
+    end
+  end
+
+  def self.write_group(entities, material, plan, row, polygons, scale)
+    group = entities.add_group
+    group.name = StudioX4.gname('葉片', row.to_s)
+    origin = scale == 1.0 ? plan.origin : ORIGIN
+    if plan.mesh.parts
+      plan.mesh.parts.each_with_index do |part, i|
+        solid = group.entities.add_group
+        solid.name = "分件 #{i + 1}"
+        write_batch(solid.entities, material) { |writer| write_polygons(writer, part, plan, origin, scale) }
+      end
+    else
+      write_batch(group.entities, material) { |writer| write_polygons(writer, polygons, plan, origin, scale) }
+    end
+    if scale > 1.0
+      group.transformation = Geom::Transformation.translation(plan.origin) * Geom::Transformation.scaling(1.0 / scale)
+    end
+  end
+
+  def self.write_face_rows(entities, plan, section, pitch, material, separate, budget)
+    precise = []
+    segments = 0
+    emit = lambda do |writer|
+      plan.rows.times do |i|
+        polygons = plan.mesh.row(plan.start + i * pitch, section, remaining: budget)
+        raise "第 #{i + 1} 列與來源面沒有可建模的交集。" if polygons.empty?
+        budget -= plan.mesh.parts ? plan.mesh.parts.sum(&:length) : polygons.length
+        segments += plan.mesh.pieces
+        # SketchUp welds nearby vertices when they are first written. A
+        # scaled definition preserves small details at the real model size.
+        size = plan.mesh.detail_size
+        scale = size < mm(0.1).to_f ? [1.0 / size, 1.0].max : 1.0
+        if separate
+          write_group(entities, material, plan, i + 1, polygons, scale)
+        elsif scale > 1.0 || plan.mesh.parts
+          # Wait until the current EntitiesBuilder releases the parent.
+          precise << [i, scale]
+        else
+          write_polygons(writer, polygons, plan, plan.origin, 1.0)
+        end
+      end
+    end
+    separate ? emit.call(nil) : write_batch(entities, material, &emit)
+    precise.each do |index, scale|
+      polygons = plan.mesh.row(plan.start + index * pitch, section)
+      write_group(entities, material, plan, index + 1, polygons, scale)
+    end
+    [segments, budget]
+  end
+
+  def self.write_batch(entities, material, &block)
+    entities.respond_to?(:build) ? entities.build(&block) : block.call(entities)
+    entities.grep(Sketchup::Face).each { |face| face.material = material } if material
+    entities.grep(Sketchup::Edge).each do |edge|
+      faces = edge.faces
+      unless faces.length == 2 && edge.reversed_in?(faces[0]) != edge.reversed_in?(faces[1])
+        raise '葉片出現開口或面方向不一致。'
+      end
+      next unless (faces[0].normal % faces[1].normal) > 1.0 - 1e-9
+      edge.soft = true
+      edge.smooth = true
+    end
+  end
+
+  def self.edit_problem(model, faces)
+    return '使用中的模型已切換，請重新選取來源面。' unless model == Sketchup.active_model
+    path = Array(model.active_path)
+    return '目前的編輯範圍已鎖定。' if path.any?(&:locked?)
+    if path.any? { |instance| instance.definition.instances.length > 1 }
+      return '目前正在編輯共用元件。請先將該實例及共用的上層設為唯一，再生成格柵。'
+    end
+    unless faces.all? { |face| face.valid? && face.parent == model.active_entities.parent }
+      return '請在目前編輯範圍內選取所有來源面。'
+    end
+    nil
+  end
+
+  def self.generate(faces, opts = {}, silent = false)
+    model = Sketchup.active_model
+    return { ok: false, msg: '找不到開啟中的 SketchUp 模型。' } unless model
+    o = sanitize(opts)
+    faces = Array(faces).uniq
+    if faces.empty? || faces.any? { |f| !f.is_a?(Sketchup::Face) || !f.valid? }
+      return { ok: false, msg: '請重新選取有效的面。' }
+    end
+    problem = edit_problem(model, faces)
+    return { ok: false, msg: problem } if problem
+    sec, height = blade_section(o)
+    pitch = height + o[:gap]
+    plans = faces.map { |face| face_plan(face, o, height, pitch) }
+    total = plans.sum(&:rows)
+    return { ok: false, msg: '沒有產生葉片。所選的面排不下一整片格柵。' } if total.zero?
+    return { ok: false, msg: "單批上限為 #{MAX_ROWS} 列。請加大間距或分區生成。" } if total > MAX_ROWS
+    if !silent && (total > WARN_N || plans.sum(&:work_estimate) > 40_000)
+      signature = -> { [Array(model.active_path), model.edit_transform.to_a,
+                        faces.map { |f| f.loops.map { |l| l.vertices.map { |v| v.position.to_a } } }] }
+      before = signature.call
+      answer = UI.messagebox("將生成 #{total} 列格柵。列數或輪廓較複雜，寫入時需等待。要繼續嗎？", MB_OKCANCEL)
+      return { ok: false, cancelled: true, msg: '使用者取消' } if answer == IDCANCEL
+      return { ok: false, msg: '模型或來源面已變更，請重新選面。' } if edit_problem(model, faces) || signature.call != before
+    end
+
+    operation_open = model.start_operation(TOOLNAME, true)
+    return { ok: false, msg: '無法開始 SketchUp 操作。' } unless operation_open
+    box = model.active_entities.add_group
+    box.name = StudioX4.gname(dir_label(o),
+                              format('d%g×w%g @%g', o[:depth_mm], o[:width_mm], o[:gap_mm]),
+                              o[:tilt].zero? ? nil : format('傾%g°', o[:tilt]))
+    mat = material(model)
+    notes = []
+    segments = 0
+    budget = SectionMesh::MAX_FACES
+    plans.each_with_index do |plan, index|
+      if plan.rows.zero?
+        notes << "第 #{index + 1} 個面的高度排不下一列葉片。"
+        next
+      end
+      entities = box.entities
+      if plans.length > 1
+        layer = entities.add_group
+        layer.name = "面 #{index + 1}"
+        entities = layer.entities
+      end
+      begin
+        count, budget = write_face_rows(entities, plan, sec, pitch, mat, o[:gap].to_f < mm(0.05).to_f, budget)
+        segments += count
+      rescue StandardError => error
+        raise "第 #{index + 1} 個面：#{error.message}"
+      end
+    end
+    stamp!(box, o)
+    StudioX4.stamp_model!(model, TOOLNAME, VERSION)
+    unless model.get_attribute(STAMP_DICT, 'tool') == TOOLNAME &&
+           model.get_attribute(STAMP_DICT, 'version') == VERSION
+      raise '無法寫入模型版本紀錄，本批已取消。'
+    end
+    notes << '材質建立失敗，葉片使用預設顏色。' unless mat
+    raise '無法完成 SketchUp 操作。' unless model.commit_operation
+    operation_open = false
+    { ok: true, group: box, rows: total, blades: o[:tilt].zero? ? total : segments, segments: segments,
+      fails: [], notes: notes, pitch_mm: to_mm(pitch), blade_h_mm: to_mm(height) }
+  rescue StandardError => error
+    { ok: false, msg: error.message }
+  ensure
+    model.abort_operation if operation_open
+  end
+
+  def self.dir_label(o)
+    case o[:dir]
+    when :horizontal then '水平格柵'
+    when :vertical   then '垂直格柵'
+    else                  format('格柵%.0f°', o[:dir_deg])
+    end
+  end
+
+  def self.sanitize(opts)
+    raise ArgumentError, '請提供格柵設定。' unless opts.is_a?(Hash)
+    w = number_option(opts, :width, '格柵面寬', MIN_MM..MAX_MM)
+    d = number_option(opts, :depth, '格柵深度', MIN_MM..MAX_MM)
+    g = number_option(opts, :gap, '格柵間隔', 0.0..MAX_MM)
+    tl = number_option(opts, :tilt, '格柵傾角', -MAX_TILT..MAX_TILT)
+    dr = DIR_MODES.any? { |k, _| k == opts[:dir] } ? opts[:dir] : :horizontal
+    dg = case dr
+         when :horizontal then 0.0
+         when :vertical   then 90.0
+         else                  number_option(opts, :dir_deg, '自訂角度') % 180.0
+         end
+    sd = SIDE_MODES.any? { |k, _| k == opts[:side] } ? opts[:side] : :front
+    al = ALIGN_MODES.any? { |k, _| k == opts[:align] } ? opts[:align] : :start
+    { dir: dr, dir_deg: dg, width: mm(w), depth: mm(d), gap: mm(g), tilt: tl, side: sd,
+      width_mm: w, depth_mm: d, gap_mm: g, align: al }
+  end
+
+  def self.number_option(opts, key, label, range = nil)
+    number = begin
+      Float(opts.fetch(key, DEF.fetch(key)))
+    rescue ArgumentError, TypeError
+      nil
+    end
+    raise ArgumentError, "#{label}請輸入有效的數字" unless number && number.finite?
+    if range && !range.cover?(number)
+      raise ArgumentError, format('%s需介於 %g 到 %g', label, range.begin, range.end)
+    end
+    number
+  end
+
+  # ============================ 數位戳印 ============================
+  def self.stamp!(ent, o = nil)
+    return unless ent && ent.respond_to?(:set_attribute)
+    h = if defined?(StudioX4.stamp_base)
+          StudioX4.stamp_base(TOOLNAME, VERSION)
+        else
+          { 'tool' => TOOLNAME, 'version' => VERSION, 'author' => AUTHOR,
+            'url' => URL, 'copyright' => COPYRIGHT,
+            'stamped_at' => Time.now.strftime('%Y-%m-%d %H:%M:%S %z') }
+        end
+    h['build'] = fingerprint if fingerprint
+    if o
+      h['direction'] = o[:dir].to_s
+      h['dir_deg']   = o[:dir_deg].round(3)
+      h['width_mm']  = o[:width_mm].round(2)
+      h['depth_mm']  = o[:depth_mm].round(2)
+      h['gap_mm']    = o[:gap_mm].round(2)
+      h['tilt_deg']  = o[:tilt].round(3)
+      h['side']      = o[:side].to_s
+      h['align']     = o[:align].to_s
+    end
+    h.each { |k, v| ent.set_attribute(STAMP_DICT, k, v) }
+  end
+
+  def self.fingerprint
+    @fingerprint ||= begin
+      if defined?(StudioX4.fingerprint)
+        StudioX4.fingerprint(__FILE__)
+      else
+        require 'digest'
+        Digest::SHA256.file(__FILE__).hexdigest[0, 16]
+      end
+    rescue StandardError, LoadError
+      nil
+    end
+  end
+
+  def self.build_info
+    "#{TOOLNAME} v#{VERSION}  build #{fingerprint || '?'}  (#{__FILE__})"
+  end
+
+  def self.about_text
+    "#{TOOLNAME}　v#{VERSION}\n\n" \
+    "選一個面，一鍵長出格柵或百葉。葉片是 3D 實體。\n" \
+    "方向可以是水平、垂直，或中間任意角度。\n" \
+    "葉片端部依來源面的輪廓收邊。\n" \
+    "面上有開口也會自動斷開。\n\n" \
+    "#{AUTHOR}\n#{URL}\n#{COPYRIGHT}\n\n" \
+    "產生的群組都會記錄本次使用的參數，方便日後查對。"
+  end
+
+  # ============================ UI ============================
+  def self.prompt
+    model = Sketchup.active_model
+    return unless model
+
+    faces = model.selection.grep(Sketchup::Face).select(&:valid?)
+    if faces.empty?
+      StudioX4.need_selection(TOOLNAME,
+        "• 選一個面 —— 就是你要長格柵的那個面\n\n" \
+        "（可以一次選多個面，會一起做。）")
+      return
+    end
+    choices = { dir: DIR_MODES, side: SIDE_MODES, align: ALIGN_MODES }
+    fields = FIELD_LABELS.keys
+    last = @last || DEF.merge(dir_deg: 45.0)
+    defaults = fields.map do |key|
+      modes = choices[key]
+      modes ? modes.assoc(last[key]).last : last[key]
+    end
+    lists = fields.map { |key| choices.fetch(key, []).map(&:last).join('|') }
+    loop do
+      res = UI.inputbox(FIELD_LABELS.values, defaults, lists,
+                        StudioX4.title(TOOLNAME, VERSION, "已選 #{faces.length} 個面"))
+      return unless res
+      opts = fields.zip(res).to_h
+      choices.each { |key, modes| opts[key] = (modes.rassoc(opts[key].to_s) || modes.first).first }
+      begin
+        sanitize(opts)
+      rescue ArgumentError => error
+        defaults = res
+        StudioX4.say_error(TOOLNAME, error.message)
+        next
+      end
+      if model != Sketchup.active_model || (problem = edit_problem(model, faces))
+        StudioX4.say_error(TOOLNAME, problem || '模型已切換，請重新選面。')
+        return
+      end
+      r = generate(faces, opts)
+      return if r[:cancelled]
+
+      unless r[:ok]
+        StudioX4.say_error(TOOLNAME, r[:msg])
+        return
+      end
+      @last = opts
+      summary = "完成，共 #{r[:rows]} 列"
+      pieces = r[:segments] || r[:blades]
+      summary += "、#{pieces} 段葉片" if pieces != r[:rows]
+      head = "#{summary}。\n\n" \
+             "列中心距 #{r[:pitch_mm].round(2)} mm\n" \
+             "每列沿排列方向佔 #{r[:blade_h_mm].round(2)} mm"
+      StudioX4.say(TOOLNAME, StudioX4.done_text(head, r[:notes], r[:fails]))
+      return
+    end
+  end
+
+  unless file_loaded?(__FILE__)
+    # 共用同一個 Extensions › StudioX4 分頁 —— 不要自己 add_submenu
+    m = StudioX4.respond_to?(:menu) ? StudioX4.menu : UI.menu('Extensions').add_submenu('StudioX4')
+    m.add_item('格柵/百葉…') { prompt }
+    # 「關於」由共用層統一放在分頁最後，每支外掛不要各放一個
+    StudioX4.register_tool(TOOLNAME, VERSION) if StudioX4.respond_to?(:register_tool)
+    file_loaded(__FILE__)
+  end
+
+end
+end

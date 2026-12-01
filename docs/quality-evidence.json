@@ -1,0 +1,868 @@
+{
+  "host": {
+    "os": "macOS 27.2.1",
+    "application": "SketchUp 26.1.257",
+    "ruby": "3.2.2",
+    "native_windows_tested": false
+  },
+  "assessment": {
+    "面磁磚分割": {
+      "version": "1.10.1",
+      "total": 97,
+      "scores": {
+        "功能": 20,
+        "速度": 19,
+        "程式": 20,
+        "UI": 19,
+        "穩定性": 19
+      }
+    },
+    "圓角倒角": {
+      "version": "2.3.1",
+      "total": 96,
+      "scores": {
+        "功能": 19,
+        "速度": 19,
+        "程式": 20,
+        "UI": 19,
+        "穩定性": 19
+      }
+    },
+    "格柵／百葉": {
+      "version": "2.2.0",
+      "total": 96,
+      "scores": {
+        "功能": 20,
+        "速度": 18,
+        "程式": 20,
+        "UI": 19,
+        "穩定性": 19
+      }
+    },
+    "線轉管": {
+      "version": "1.2.1",
+      "total": 97,
+      "scores": {
+        "功能": 20,
+        "速度": 19,
+        "程式": 20,
+        "UI": 19,
+        "穩定性": 19
+      }
+    }
+  },
+  "installed": {
+    "studiox4_face_tiles": {
+      "version": "1.10.1",
+      "files": 6,
+      "sha256": "e061173dce4608344eb0fddfee24a82ae1db017bf6769a5dac85851321dc979b"
+    },
+    "studiox4_fillet": {
+      "version": "2.3.1",
+      "files": 4,
+      "sha256": "73add5f01d2573628f04d12e94607c2c5ef159c14ded7292e17b519b4fa0a170"
+    },
+    "studiox4_tubes": {
+      "version": "1.2.1",
+      "files": 4,
+      "sha256": "4050420b36d4bcf9d6ee2e97ecbd26a00cb8693cac1df76b0149b8031ca8f2aa"
+    },
+    "studiox4_louvres": {
+      "version": "2.2.0",
+      "files": 4,
+      "sha256": "71ff9a2e42207f62794b03143002c73817482091b85bfa96877de9345d484f60"
+    }
+  },
+  "native_menu": {
+    "fillet": {
+      "passed": true,
+      "cancel_preserved_source": true
+    },
+    "louvres": {
+      "passed": true,
+      "cancel_preserved_source": true
+    },
+    "tubes": {
+      "passed": true,
+      "cancel_preserved_source": true
+    },
+    "tiles": {
+      "passed": true,
+      "cancel_preserved_source": true
+    }
+  },
+  "face_tiles": {
+    "prior_checks": {
+      "invalid_text": true,
+      "clamp_feedback": true,
+      "inference": true,
+      "direction_retry": true,
+      "outer_boundary_direction": true,
+      "rectangular_fast_path": true,
+      "clip_empty_polygon": true,
+      "limit_detail": true,
+      "coverage": true,
+      "finish_text": true
+    },
+    "native_quality": {
+      "rollback_undo": true,
+      "centered_bond": true,
+      "ceiling_bond": true,
+      "slope": true,
+      "opening": true,
+      "scaled_edit": true,
+      "shared_edit": true,
+      "stale_plan": true,
+      "work_limit": true,
+      "cancel_planning": true,
+      "prompt_retry": true,
+      "benchmark": true
+    },
+    "boundaries": {
+      "single_cell_through_hole": {
+        "ok": true,
+        "generated": true,
+        "expected": {
+          "tiles": 1,
+          "clipped": 1,
+          "tile_area_mm2": 260139,
+          "floors": [
+            {
+              "z_mm": 500,
+              "tiles": 1,
+              "clipped": 1,
+              "tile_area_mm2": 260139,
+              "backing_area_mm2": 263280
+            }
+          ]
+        },
+        "reported_tiles": 1,
+        "reported_clipped": 1,
+        "reported_tile_area_mm2": 260139.0,
+        "measured_tile_area_mm2": 260138.99999999994,
+        "tiles_by_floor": [
+          {
+            "edges": 24,
+            "faces": 10,
+            "shells": 1,
+            "edge_incidence": {
+              "2": 24
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              1.5,
+              598.5
+            ],
+            "y_mm": [
+              1.5,
+              448.5
+            ],
+            "z_mm": [
+              520.0,
+              530.0
+            ],
+            "bottom_mm2": 260138.99999999994,
+            "top_mm2": 260138.99999999994,
+            "signed_volume_mm3": 2601389.999999995
+          }
+        ],
+        "backing_by_floor": [
+          {
+            "edges": 24,
+            "faces": 10,
+            "shells": 1,
+            "edge_incidence": {
+              "2": 24
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              0.0,
+              600.0
+            ],
+            "y_mm": [
+              0.0,
+              450.0
+            ],
+            "z_mm": [
+              500.0,
+              520.0
+            ],
+            "bottom_mm2": 263280.0,
+            "top_mm2": 263280.0,
+            "signed_volume_mm3": 5265599.999999991
+          }
+        ],
+        "source_preserved": true,
+        "output_groups": 1,
+        "void_probes": [
+          {
+            "xy_mm": [
+              145,
+              172
+            ],
+            "downward_hit_z_mm": null,
+            "upward_hit_z_mm": null,
+            "through": true
+          },
+          {
+            "xy_mm": [
+              168,
+              190
+            ],
+            "downward_hit_z_mm": null,
+            "upward_hit_z_mm": null,
+            "through": true
+          },
+          {
+            "xy_mm": [
+              192,
+              208
+            ],
+            "downward_hit_z_mm": null,
+            "upward_hit_z_mm": null,
+            "through": true
+          }
+        ],
+        "control": {
+          "xy_mm": [
+            325,
+            250
+          ],
+          "top_hit_z_mm": 530.0,
+          "ok": true
+        }
+      },
+      "reentrant_entry_with_opening": {
+        "ok": true,
+        "generated": true,
+        "expected": {
+          "tiles": 15,
+          "clipped": 2,
+          "tile_area_mm2": 3863565,
+          "floors": [
+            {
+              "z_mm": 700,
+              "tiles": 15,
+              "clipped": 2,
+              "tile_area_mm2": 3863565,
+              "backing_area_mm2": 3909600
+            }
+          ]
+        },
+        "reported_tiles": 15,
+        "reported_clipped": 2,
+        "reported_tile_area_mm2": 3863564.9999999995,
+        "measured_tile_area_mm2": 3863564.999999999,
+        "tiles_by_floor": [
+          {
+            "edges": 204,
+            "faces": 98,
+            "shells": 15,
+            "edge_incidence": {
+              "2": 204
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              1.5,
+              2398.5
+            ],
+            "y_mm": [
+              1.5,
+              1798.5
+            ],
+            "z_mm": [
+              720.0,
+              730.0
+            ],
+            "bottom_mm2": 3863564.999999999,
+            "top_mm2": 3863564.999999999,
+            "signed_volume_mm3": 38635649.999999925
+          }
+        ],
+        "backing_by_floor": [
+          {
+            "edges": 36,
+            "faces": 14,
+            "shells": 1,
+            "edge_incidence": {
+              "2": 36
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              0.0,
+              2400.0
+            ],
+            "y_mm": [
+              0.0,
+              1800.0
+            ],
+            "z_mm": [
+              700.0,
+              720.0
+            ],
+            "bottom_mm2": 3909600.0,
+            "top_mm2": 3909600.0,
+            "signed_volume_mm3": 78191999.99999987
+          }
+        ],
+        "source_preserved": true,
+        "output_groups": 1,
+        "void_probes": [
+          {
+            "xy_mm": [
+              900,
+              225
+            ],
+            "downward_hit_z_mm": null,
+            "upward_hit_z_mm": null,
+            "through": true
+          },
+          {
+            "xy_mm": [
+              1440,
+              735
+            ],
+            "downward_hit_z_mm": null,
+            "upward_hit_z_mm": null,
+            "through": true
+          },
+          {
+            "xy_mm": [
+              1530,
+              970
+            ],
+            "downward_hit_z_mm": null,
+            "upward_hit_z_mm": null,
+            "through": true
+          }
+        ],
+        "control": {
+          "xy_mm": [
+            300,
+            225
+          ],
+          "top_hit_z_mm": 730.0,
+          "ok": true
+        }
+      },
+      "two_storeys": {
+        "ok": true,
+        "generated": true,
+        "expected": {
+          "tiles": 10,
+          "clipped": 0,
+          "tile_area_mm2": 2668590,
+          "floors": [
+            {
+              "z_mm": 400,
+              "tiles": 4,
+              "clipped": 0,
+              "tile_area_mm2": 1067436,
+              "backing_area_mm2": 1080000,
+              "tile_xy_mm": [
+                1.5,
+                1198.5,
+                1.5,
+                898.5
+              ]
+            },
+            {
+              "z_mm": 3400,
+              "tiles": 6,
+              "clipped": 0,
+              "tile_area_mm2": 1601154,
+              "backing_area_mm2": 1620000,
+              "tile_xy_mm": [
+                601.5,
+                2398.5,
+                1.5,
+                898.5
+              ]
+            }
+          ]
+        },
+        "reported_tiles": 10,
+        "reported_clipped": 0,
+        "reported_tile_area_mm2": 2668590.0,
+        "measured_tile_area_mm2": 2668589.999999999,
+        "tiles_by_floor": [
+          {
+            "edges": 48,
+            "faces": 24,
+            "shells": 4,
+            "edge_incidence": {
+              "2": 48
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              1.5,
+              1198.5
+            ],
+            "y_mm": [
+              1.5,
+              898.5
+            ],
+            "z_mm": [
+              420.0,
+              430.0
+            ],
+            "bottom_mm2": 1067435.9999999998,
+            "top_mm2": 1067435.9999999998,
+            "signed_volume_mm3": 10674359.99999998
+          },
+          {
+            "edges": 72,
+            "faces": 36,
+            "shells": 6,
+            "edge_incidence": {
+              "2": 72
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              601.5,
+              2398.5
+            ],
+            "y_mm": [
+              1.5,
+              898.5
+            ],
+            "z_mm": [
+              3420.0,
+              3430.0
+            ],
+            "bottom_mm2": 1601153.9999999995,
+            "top_mm2": 1601153.9999999995,
+            "signed_volume_mm3": 16011539.999999827
+          }
+        ],
+        "backing_by_floor": [
+          {
+            "edges": 12,
+            "faces": 6,
+            "shells": 1,
+            "edge_incidence": {
+              "2": 12
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              0.0,
+              1200.0
+            ],
+            "y_mm": [
+              0.0,
+              900.0
+            ],
+            "z_mm": [
+              400.0,
+              420.0
+            ],
+            "bottom_mm2": 1080000.0,
+            "top_mm2": 1080000.0,
+            "signed_volume_mm3": 21599999.999999963
+          },
+          {
+            "edges": 12,
+            "faces": 6,
+            "shells": 1,
+            "edge_incidence": {
+              "2": 12
+            },
+            "nonclosed_edges": 0,
+            "x_mm": [
+              600.0,
+              2400.0
+            ],
+            "y_mm": [
+              0.0,
+              900.0
+            ],
+            "z_mm": [
+              3400.0,
+              3420.0
+            ],
+            "bottom_mm2": 1620000.0,
+            "top_mm2": 1620000.0,
+            "signed_volume_mm3": 32399999.99999965
+          }
+        ],
+        "source_preserved": true,
+        "output_groups": 1
+      }
+    },
+    "legacy_suites": 6,
+    "large_model_bytes": 117694292,
+    "largest_case_tiles": 24000,
+    "previous_planning_benchmark": {
+      "ok": true,
+      "observed": [
+        6000,
+        232.85400000000126,
+        0
+      ],
+      "expected": [
+        6000,
+        232.854,
+        0
+      ],
+      "prepare_ms": [
+        15.006,
+        17.406,
+        14.431,
+        12.985,
+        13.217
+      ],
+      "median_ms": 14.431
+    },
+    "release_planning_benchmark": {
+      "ok": true,
+      "observed": [
+        6000,
+        232.85400000000126,
+        0
+      ],
+      "expected": [
+        6000,
+        232.854,
+        0
+      ],
+      "prepare_ms": [
+        13.656,
+        13.396,
+        14.266,
+        13.865,
+        13.847
+      ],
+      "median_ms": 13.847
+    }
+  },
+  "fillet": {
+    "legacy_checks_passed": true,
+    "legacy_cases": 18,
+    "prior_checks": {
+      "01_dimensions": true,
+      "02_one_closed_shell": true,
+      "03_component_isolation_and_scale": true,
+      "04_face_appearance": true,
+      "05_reversed_face_winding": true,
+      "06_collinear_boundary": true,
+      "07_cancel_before_meshing": true,
+      "08_sphere_samples": true,
+      "09_preserve_unselected_ridges": true,
+      "10_transaction_and_undo": true
+    },
+    "quality_checks": {
+      "nested_raw_rotated_scaled": true,
+      "nested_whole_mirrored_shared": true,
+      "inactive_child_of_shared_definition": true,
+      "scope_change_during_confirmation": true,
+      "whole_solid_with_guides": true,
+      "foreign_geometry_unchanged": true,
+      "shared_instance_failure_retry_undo": true
+    },
+    "command_tests": {
+      "menu_scope_validation_retry_and_success": true,
+      "estimate_cancel_and_chamfer_defaults": true,
+      "oversized_radius_retry": true
+    },
+    "timing": {
+      "version": "2.3.1",
+      "sketchup": "26.1.257",
+      "ruby": "3.2.2",
+      "segments": 24,
+      "expected_faces": 4902,
+      "samples": 5,
+      "build_ms": [
+        4.31,
+        4.83,
+        5.37,
+        4.87,
+        4.99
+      ],
+      "apply_ms": [
+        47.44,
+        45.27,
+        44.15,
+        43.14,
+        42.62
+      ],
+      "median_build_ms": 4.87,
+      "median_apply_ms": 44.15,
+      "volume_mm3": [
+        682156046.61
+      ]
+    }
+  },
+  "louvres": {
+    "original_native_suite": true,
+    "legacy_and_previous_cases": "A–O",
+    "native_quality": {
+      "opening_-30": {
+        "ok": true,
+        "rows": 17,
+        "expected_rows": 17,
+        "expected_mm3": 25977898.025335632,
+        "actual_mm3": 25977898.02533564,
+        "bad_edges": 0
+      },
+      "opening_0": {
+        "ok": true,
+        "rows": 24,
+        "expected_rows": 24,
+        "expected_mm3": 36416000.0,
+        "actual_mm3": 36416000.00000001,
+        "bad_edges": 0
+      },
+      "opening_30": {
+        "ok": true,
+        "rows": 17,
+        "expected_rows": 17,
+        "expected_mm3": 25977898.025335632,
+        "actual_mm3": 25977898.02533564,
+        "bad_edges": 0
+      },
+      "shared_edit_path": {
+        "ok": true
+      },
+      "fault_after_two_faces": {
+        "ok": true,
+        "faces_attempted": 3
+      },
+      "transformed_edit": {
+        "ok": true,
+        "rows": 23
+      },
+      "dense_ring_0_0": {
+        "ok": true,
+        "rows": 90,
+        "expected_rows": 90,
+        "measured_mm3": 179379674.17535087,
+        "expected_mm3": 179379674.17534968,
+        "bad_edges": 0
+      },
+      "dense_ring_0_17": {
+        "ok": true,
+        "rows": 90,
+        "expected_rows": 90,
+        "measured_mm3": 179379786.49305382,
+        "expected_mm3": 179379786.49305415,
+        "bad_edges": 0
+      },
+      "dense_ring_25_0": {
+        "ok": true,
+        "rows": 65,
+        "expected_rows": 65,
+        "measured_mm3": 130272375.57788591,
+        "expected_mm3": 130272375.57788488,
+        "bad_edges": 0
+      },
+      "dense_ring_-35_23": {
+        "ok": true,
+        "rows": 61,
+        "expected_rows": 61,
+        "measured_mm3": 120994890.78397505,
+        "expected_mm3": 120994890.7839753,
+        "bad_edges": 0
+      },
+      "dense_ring_65_90": {
+        "ok": true,
+        "rows": 55,
+        "expected_rows": 55,
+        "measured_mm3": 110615412.84346078,
+        "expected_mm3": 110615412.84345986,
+        "bad_edges": 0
+      },
+      "notch_touches_row": {
+        "ok": true,
+        "rows": 2,
+        "nonmanifold_edges": 0,
+        "actual_mm3": 22560000.000000004,
+        "expected_mm3": 22560000.0,
+        "segments": 3
+      },
+      "diamond_touches_row": {
+        "ok": true,
+        "rows": 2,
+        "nonmanifold_edges": 0,
+        "actual_mm3": 32800000.0,
+        "expected_mm3": 32800000.0,
+        "segments": 2
+      },
+      "tilted_vertex_contact": {
+        "ok": true,
+        "rows": 2,
+        "disconnected_vertex_fans": 0,
+        "actual_mm3": 38400000.0,
+        "expected_mm3": 38400000
+      },
+      "many_apertures_cancel_before_write": {
+        "ok": true,
+        "openings": 100
+      },
+      "undo": {
+        "ok": true,
+        "source_entities": 5
+      }
+    },
+    "prior_installed_ring": {
+      "ok": false,
+      "version": "2.1.0",
+      "shape": "環形 128 + 64 邊",
+      "blades": 89,
+      "samples_ms": [
+        43.799,
+        47.965,
+        49.055,
+        47.937,
+        47.205
+      ],
+      "median_ms": 47.937,
+      "volume_mm3": 177462928.358,
+      "failed_rows": 0,
+      "bad_edges": 0,
+      "grouped_rows": [],
+      "row_failures": [],
+      "expected_rows": 90,
+      "expected_volume_mm3": 179379674.175
+    },
+    "corrected_ring": {
+      "ok": true,
+      "version": "2.2.0",
+      "shape": "環形 128 + 64 邊",
+      "blades": 90,
+      "samples_ms": [
+        13.415,
+        13.415,
+        13.377,
+        13.286,
+        13.239
+      ],
+      "median_ms": 13.377,
+      "volume_mm3": 179379674.175,
+      "failed_rows": 0,
+      "bad_edges": 0,
+      "grouped_rows": [
+        "X4 葉片 50",
+        "X4 葉片 61",
+        "X4 葉片 71"
+      ],
+      "row_failures": [],
+      "expected_rows": 90,
+      "expected_volume_mm3": 179379674.175
+    },
+    "valid_equivalent_rectangles": {
+      "old": {
+        "version": "2.1.0",
+        "rows": 30,
+        "expected_mm3": 57600000,
+        "volume_mm3": 57599999.99999994,
+        "samples_ms": [
+          8.488999912515283,
+          6.449999986216426,
+          6.582000060006976,
+          6.501000025309622,
+          6.243999931029975
+        ],
+        "median_ms": 6.501000025309622
+      },
+      "new": {
+        "version": "2.2.0",
+        "rows": 30,
+        "expected_mm3": 57600000,
+        "volume_mm3": 57599999.99999995,
+        "samples_ms": [
+          2.3710000095888972,
+          2.3880000226199627,
+          2.178999944590032,
+          2.253000042401254,
+          2.328000031411648
+        ],
+        "median_ms": 2.328000031411648
+      }
+    },
+    "fallback_path": {
+      "older_writer_diamond": {
+        "ok": true,
+        "direct_writer_calls": 6,
+        "volume_mm3": 32800000.0,
+        "source_entities_still_valid": true
+      },
+      "small_positive_gap": {
+        "ok": true,
+        "groups": 3,
+        "gaps_mm": [
+          0.02499999999999858,
+          0.02499999999999858
+        ]
+      }
+    }
+  },
+  "tubes": {
+    "legacy_cases": 15,
+    "legacy_checks_passed": true,
+    "v120_cases": {
+      "部分參數的預設值": true,
+      "拒絕無效尺寸及分段": true,
+      "巢狀群組的接點依容差焊接": true,
+      "保留超出 SketchUp 容差的微小空隙": true,
+      "逆向中心線的矩形接縫": true,
+      "不加接頭的反向三角斷面仍保留直通": true,
+      "大批次即使靜默執行也先拒絕": true,
+      "寫入中斷時回復整次轉換": true,
+      "只做斜接且保留三通支管": true,
+      "開口結果分別呈列管壁、開口和中心線長度": true
+    },
+    "native_quality": {
+      "選取縮放、鏡像及旋轉的巢狀元件": true,
+      "縮放、鏡像及旋轉後的目前編輯路徑": true,
+      "共用元件中的轉換不會連帶改動其他實例": true,
+      "輸入視窗期間來源線被移動": true,
+      "輸入視窗期間換編輯路徑": true,
+      "目前編輯路徑拒絕其他層級的線條": true,
+      "命令入口的空選取、無效設定修正、成功提示與取消": true,
+      "重負載提示取消後原始線全部保留": true,
+      "戳印中途發現寫入失敗須復原群組及模型屬性": true,
+      "端面數正確但接面異常時須取消整批": true,
+      "重複轉換及分別一次復原": true
+    },
+    "previous_complete_run": {
+      "full_median_ms": 81.89,
+      "full_samples_ms": [
+        80.45,
+        80.94,
+        82.83,
+        81.89,
+        83.93
+      ],
+      "faces": 1538,
+      "miters": 63,
+      "volume_mm3": 12468686.99
+    },
+    "release_complete_run": {
+      "full_median_ms": 14.08,
+      "full_samples_ms": [
+        14.39,
+        14.71,
+        13.94,
+        14.08,
+        13.85
+      ],
+      "faces": 1538,
+      "miters": 63,
+      "volume_mm3": 12468686.99
+    },
+    "planning_measurement": {
+      "version": "1.2.1",
+      "segments": 240,
+      "planned_faces": 15362,
+      "miters": 239,
+      "median_ms": 15.56,
+      "samples_ms": [
+        14.96,
+        14.41,
+        15.56,
+        16.38,
+        15.78
+      ]
+    }
+  }
+}

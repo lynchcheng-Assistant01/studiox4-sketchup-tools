@@ -11,7 +11,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
 module StudioX4
 module Fillet
 
-  VERSION    = '2.3.0'
+  VERSION    = '2.3.1'
   TOOLNAME   = 'X4圓角倒角系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -141,11 +141,16 @@ module Fillet
     unless (faces - shell_faces).empty?
       return { ok: false, msg: '所選的面與稜線分屬不同實體。' }
     end
-    Solid.shell(shell_faces, edges, model)
+    topology = Solid.shell(shell_faces, edges, model)
+    return topology unless topology[:ok]
+
+    context = Solid.raw_context(topology[:parent], model)
+    context[:ok] ? topology : context
   end
 
   def self.prompt_solid
     model = Sketchup.active_model
+    editing_path = Array(model.active_path)
     source = selected_geometry(model)
     unless source[:ok]
       if source[:no_selection]
@@ -178,14 +183,16 @@ module Fillet
         StudioX4.say_error(TOOLNAME, error.message)
         next
       end
-      unless model == Sketchup.active_model
-        StudioX4.say_error(TOOLNAME, '使用中的模型已切換，請在新模型重新選取實體。')
+      unless model == Sketchup.active_model && Array(model.active_path) == editing_path
+        StudioX4.say_error(TOOLNAME, '模型或編輯範圍已切換，請重新選取實體。')
         return
       end
       result = Solid.apply(source[:faces], source[:edges], opts, target: source[:target])
       next if result[:cancelled]
       unless result[:ok]
         StudioX4.say_error(TOOLNAME, result[:msg])
+        next if result[:retry_settings]
+
         return
       end
 

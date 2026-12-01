@@ -743,14 +743,20 @@ module Solid
                    msg: "只倒一條邊時，圓角的端線必須落在旁邊那個面上（軸要垂直於它）。\n" \
                         "這個實體不符合，請把那個頂點上的三條邊都選起來再試。" }
         end
-        return { ok: false, msg: '半徑太大，面的輪廓算不出來（請調小半徑）' } unless pts
+        unless pts
+          return { ok: false, retry_settings: true,
+                   msg: '面的輪廓算不出來，請調小半徑或倒角偏移。' }
+        end
         ar = signed_area(pts, n)
         want = a[:winding][f.entityID] * (lp.outer? ? 1.0 : -1.0)
         if ar.abs < mm(0.05) * mm(0.05)          # 縮沒了
           dead = true if lp.outer?               # 外圈消失 → 整個面不見了，那是對的
           next
         end
-        return { ok: false, msg: '半徑太大，面被縮到翻面了（請調小半徑）' } if ar * want < 0
+        if ar * want < 0
+          return { ok: false, retry_settings: true,
+                   msg: '面被縮到翻面了，請調小半徑或倒角偏移。' }
+        end
         if lp.outer?
           outer = pts
         else
@@ -773,7 +779,8 @@ module Solid
       end1 = ends[eid][e.end.entityID]
       along = axis_away(ln, e, e.start)
       if end0.each_index.any? { |index| (vsub(end1[index], end0[index]) % along) < -mm(0.03) }
-        return { ok: false, msg: '兩端圓角已越過彼此，請調小半徑或倒角偏移。' }
+        return { ok: false, retry_settings: true,
+                 msg: '兩端圓角已越過彼此，請調小半徑或倒角偏移。' }
       end
       # 兩端重合（半徑到極限）→ 圓柱長度 0，整條消失，這也是對的
       # ⚠ 判準要**大於** SketchUp 的併點容差（0.001 inch ≈ 0.0254mm），
@@ -886,8 +893,11 @@ module Solid
   end
 
   def self.shell(faces, selected_edges, model)
-    faces = faces.select { |face| face.is_a?(Sketchup::Face) && face.valid? }.uniq
+    faces = faces.uniq
     return { ok: false, msg: '沒有可處理的面。' } if faces.empty?
+    unless faces.all? { |face| face.is_a?(Sketchup::Face) && face.valid? }
+      return { ok: false, msg: '有原始面已失效，請重新選取實體。' }
+    end
     if faces.first.model != model || faces.any? { |face| face.parent != faces.first.parent }
       return { ok: false, msg: '一次請選同一個編輯範圍內的一個封閉實體。' }
     end
@@ -916,6 +926,27 @@ module Solid
     { ok: true, faces: faces, edges: selected_edges, source_edges: edges, parent: faces.first.parent }
   end
 
+  def self.raw_context(parent, model)
+    container = parent
+    while container.is_a?(Sketchup::ComponentDefinition)
+      instances = container.instances
+      if instances.length != 1
+        return { ok: false, msg: '這個元件或外層有其他實例。請先將要編輯的實例設為唯一，再選取稜線。' }
+      end
+      instance = instances.first
+      return { ok: false, msg: '這個群組、元件或外層容器已鎖定。' } if instance.locked?
+
+      container = instance.parent
+    end
+    return { ok: false, msg: '原始面不在目前使用的模型。' } unless container == model
+
+    { ok: true }
+  end
+
+  def self.surface_entities(entities)
+    entities.grep(Sketchup::Face) + entities.grep(Sketchup::Edge)
+  end
+
   def self.instance_source(instance, model)
     unless (instance.is_a?(Sketchup::Group) || instance.is_a?(Sketchup::ComponentInstance)) &&
            instance.valid? && instance.model == model && instance.parent == model.active_entities.parent
@@ -932,8 +963,10 @@ module Solid
     entities = instance.definition.entities.to_a
     faces = entities.grep(Sketchup::Face)
     edges = entities.grep(Sketchup::Edge)
-    unless !faces.empty? && entities.length == faces.length + edges.length
-      return { ok: false, msg: '請選直接包含封閉幾何的群組或元件。若有巢狀群組，請進入後選取實體。' }
+    guides = entities.grep(Sketchup::ConstructionPoint) + entities.grep(Sketchup::ConstructionLine)
+    return { ok: false, msg: '這個群組或元件沒有封閉的實體面。' } if faces.empty?
+    unless entities.length == faces.length + edges.length + guides.length
+      return { ok: false, msg: '容器內有其他物件。請進入容器，直接選取要處理的實體稜線。' }
     end
     transformation = path.empty? ? instance.transformation : Sketchup::InstancePath.new(path + [instance]).transformation
     scale = uniform_scale(transformation)
@@ -1104,7 +1137,7 @@ module Solid
         return [sources, edges]
       rescue StandardError
         # 需要邊交會或幾何合併時，改由 SketchUp 的一般繪圖方式重建。
-        entities.erase_entities(entities.to_a)
+        entities.erase_entities(surface_entities(entities))
       end
     end
     sources = add_polygons(entities, result, false)
@@ -1114,6 +1147,7 @@ module Solid
   # ============================ 寫進模型 ============================
   def self.apply(faces, sel_edges, opts, silent = false, target: nil, &confirm)
     model = Sketchup.active_model
+    editing_path = Array(model.active_path)
     begin
       o = StudioX4::Fillet.sanitize(opts)
     rescue ArgumentError => error
@@ -1131,15 +1165,9 @@ module Solid
       end
       geometry_options = o.merge(size: o[:size].to_f / source[:scale])
     else
-      owner = input[:parent]
-      if owner.respond_to?(:instances)
-        if owner.instances.length != 1 || Array(model.active_path).any? { |i| i.definition.instances.length > 1 }
-          return { ok: false, msg: '這個元件有其他實例。請退出編輯後選取一個實例，或先將元件設為唯一。' }
-        end
-        if owner.instances.any?(&:locked?)
-          return { ok: false, msg: '這個群組或元件已鎖定。' }
-        end
-      end
+      context = raw_context(input[:parent], model)
+      return context unless context[:ok]
+
       geometry_options = o
     end
 
@@ -1149,12 +1177,16 @@ module Solid
       if estimate > LARGE_MESH_FACE_COUNT
         accepted = confirm ? confirm.call(estimate) : confirm_large_mesh(estimate)
         return { ok: false, cancelled: true } unless accepted
+        unless Sketchup.active_model == model && Array(model.active_path) == editing_path
+          return { ok: false, msg: '模型或編輯範圍已切換，請重新選取實體。' }
+        end
       end
     end
     r = build(faces, sel_edges, geometry_options, analysis: analysis)
     return r unless r[:ok]
 
-    unless Sketchup.active_model == model && faces.all?(&:valid?) && sel_edges.all?(&:valid?) &&
+    unless Sketchup.active_model == model && Array(model.active_path) == editing_path &&
+           faces.all?(&:valid?) && sel_edges.all?(&:valid?) &&
            (!target || (target.valid? && target.definition == input[:parent]))
       return { ok: false, msg: '原本的模型或選取範圍已變動，請重新選取。' }
     end
@@ -1168,7 +1200,7 @@ module Solid
       target.make_unique
       g = target
       ge = target.definition.entities
-      ge.erase_entities(ge.to_a)
+      ge.erase_entities(surface_entities(ge))
     else
       g = ents.add_group
       ge = g.entities

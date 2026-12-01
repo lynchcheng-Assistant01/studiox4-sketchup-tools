@@ -20,11 +20,12 @@
 
 # ⚠ 一律用 Sketchup.require 且不帶副檔名 —— Extension Warehouse 加密後檔案會變 .rbe。
 Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
+Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
 
 module StudioX4
 module Tubes
 
-  VERSION  = '1.2.0'
+  VERSION  = '1.2.1'
   TOOLNAME = 'X4線轉管系統'
 
   MIN_MM  = 0.1
@@ -298,7 +299,7 @@ module Tubes
       elsif lst.length >= 2
         nodeat[k] = true if lst.length >= 3 && o[:joint] == :auto
         used = {}
-        directions = lst.to_h { |i, side| [i, away.call(i, side)] }
+        directions = lst.map { |i, side| [i, away.call(i, side)] }.to_h
         lst.each do |i, _|
           next if used[i]
           di = directions[i]
@@ -457,7 +458,8 @@ module Tubes
     pairs = a[:pairs]
     rings = Array.new(segs.length)
     down = {}
-    pending = segs.each_index.to_h { |i| [i, true] }
+    pending = {}
+    segs.each_index { |i| pending[i] = true }
 
     until pending.empty?
       pending.each_key do |i|
@@ -497,7 +499,8 @@ module Tubes
     rings, down = settle_rings(segs, a, prof, radius)
     m = prof.length
     pipe_count = rings.count { |ring| ring }
-    cap_count = o[:cap] == :capped ? 2 * pipe_count - a[:pairs].length : 0
+    unmatched_ends = 2 * pipe_count - a[:pairs].length
+    cap_count = o[:cap] == :capped ? unmatched_ends : 0
     planned_faces = pipe_count * m + cap_count + a[:nodeat].length * node_face_count(o)
     return { nfaces: planned_faces, exceeded: true } if max_faces && planned_faces > max_faces
 
@@ -550,6 +553,7 @@ module Tubes
 
     straight = a[:pairs].count { |(_, i), j| i < j && (a[:dirs][i] % a[:dirs][j]).abs > STRAIGHT_DOT }
     { quads: quads, caps: caps, nodes: nodes, bad: bad, down: down, straight: straight,
+      expected_boundary: o[:cap] == :open ? unmatched_ends * m : 0,
       nfaces: planned_faces, segs_n: pipe_count, path_mm: to_mm(path_length),
       area_mm2: profile_area(o, prof) / (1.mm * 1.mm),
       miters: a[:pairs].length / 2, joints: a[:nodeat].length }
@@ -637,29 +641,45 @@ module Tubes
     h['align']     = o[:align].to_s
     h['joint']     = o[:joint].to_s
     h['cap']       = o[:cap].to_s
-    StudioX4.stamp!(group, h)
-    StudioX4.stamp_model!(model, TOOLNAME, VERSION)
+    unless StudioX4.stamp!(group, h) && StudioX4.stamp_model!(model, TOOLNAME, VERSION)
+      raise GeometryError, 'SketchUp 無法寫入管件的版本與參數紀錄。'
+    end
   end
 
-  def self.write_result(model, r, o)
+  def self.write_surfaces(writer, r, o)
+    r[:quads].each { |points, outward| add_oriented_face(writer, points, outward) }
+    r[:caps].each { |points, outward| add_oriented_face(writer, points, outward) }
+    r[:nodes].each { |center, radius| node_solid(writer, center, radius, o) }
+  end
+
+  def self.write_result(model, r, o, request)
+    request.check!
     started = model.start_operation(TOOLNAME, true)
     raise GeometryError, 'SketchUp 無法開始建立管件。' unless started
 
+    # Starting our operation can commit another tool's pending edit.
+    request.check!
     group = model.active_entities.add_group
     group.name = StudioX4.gname(shape_label(o), size_label(o), "#{r[:segs_n]}段")
     ents = group.entities
-    r[:quads].each { |points, outward| add_oriented_face(ents, points, outward) }
-    r[:caps].each { |points, outward| add_oriented_face(ents, points, outward) }
-    r[:nodes].each { |center, radius| node_solid(ents, center, radius, o) }
+    if ents.respond_to?(:build)
+      ents.build { |builder| write_surfaces(builder, r, o) }
+    else
+      write_surfaces(ents, r, o)
+    end
 
     faces = ents.grep(Sketchup::Face)
     if faces.length != r[:nfaces]
       raise GeometryError, '有管件面重疊或太小，SketchUp 合併了部分幾何。請調整來源線條或斷面。'
     end
 
+    boundary, nonmanifold = finish_edges(ents)
+    unless nonmanifold.zero? && boundary == r[:expected_boundary]
+      raise GeometryError, '管件接面或開口數不符。請檢查重疊線條、斷面尺寸與接頭模式。'
+    end
+
     mat = StudioX4.material(model, MAT_KEY, MAT_RGB)
     faces.each { |face| face.material = mat } if mat
-    boundary, nonmanifold = finish_edges(ents)
     stamp_result(model, group, o)
 
     notes = []
@@ -688,13 +708,24 @@ module Tubes
     return { ok: false, msg: '請先開啟 SketchUp 模型。' } unless model
 
     o = sanitize(opts)
-    apply_segments(model, collect_segments(sel), o, silent)
+    request = ConversionRequest.new(model, sel)
+    request.watch
+    request.check_sources!
+    apply_segments(model, collect_segments(request.selection), o, silent, request: request)
   rescue StandardError => e
     { ok: false, msg: e.message }
+  ensure
+    request.release if request
   end
 
-  def self.apply_segments(model, segs, o, silent = false)
+  def self.apply_segments(model, segs, o, silent = false, request: nil)
     return { ok: false, msg: '選取範圍裡沒有可用的線條。' } if segs.empty?
+
+    unless request
+      own_request = request = ConversionRequest.new(model)
+      request.watch
+      request.check_sources!
+    end
 
     vmap = segment_graph(segs)
     minimum, budget = face_estimate(segs, o, vmap)
@@ -702,17 +733,20 @@ module Tubes
       return { ok: false, msg: face_limit_message(minimum) }
     end
     if budget > WARN_N && !silent
-      response = UI.messagebox("預估最多 #{budget} 個面，可能較慢。要繼續嗎？", MB_OKCANCEL)
+      response = UI.messagebox("預估最多 #{budget} 個面。請等整批寫入完成。可用一次復原移除輸出。\n要繼續嗎？", MB_OKCANCEL)
       return { ok: false, cancelled: true } unless response == IDOK
     end
 
+    request.check!
     r = build(segs, o, vmap, max_faces: MAX_FACES)
     return { ok: false, msg: face_limit_message(r[:nfaces]) } if r[:exceeded]
     return { ok: false, msg: '線段太短或斷面無法成立，請調整線段或斷面尺寸。' } if r[:quads].empty?
 
-    write_result(model, r, o)
+    write_result(model, r, o, request)
   rescue StandardError => e
     { ok: false, msg: e.message }
+  ensure
+    own_request.release if own_request
   end
 
   def self.face_limit_message(count)
@@ -814,7 +848,10 @@ module Tubes
     model = Sketchup.active_model
     return unless model
 
-    segments = collect_segments(model.selection)
+    request = ConversionRequest.new(model, model.selection)
+    request.watch
+    request.check_sources!
+    segments = collect_segments(request.selection)
     if segments.empty?
       StudioX4.need_selection(TOOLNAME,
         "• 選取直線、曲線或網狀中心線。\n" \
@@ -831,9 +868,9 @@ module Tubes
       entered = UI.inputbox(captions, defaults, lists, title)
       return unless entered
 
-      opts = FIELDS.zip(entered).to_h do |(key, _, choices), value|
+      opts = FIELDS.zip(entered).map do |(key, _, choices), value|
         [key, choices ? choices.to_h.key(value) : value]
-      end
+      end.to_h
       begin
         options = sanitize(opts)
       rescue ArgumentError => e
@@ -842,7 +879,7 @@ module Tubes
         next
       end
 
-      result = apply_segments(model, segments, options)
+      result = apply_segments(model, segments, options, request: request)
       return if result[:cancelled]
 
       unless result[:ok]
@@ -855,6 +892,10 @@ module Tubes
       StudioX4.say(TOOLNAME, result_text(result))
       return
     end
+  rescue GeometryError => error
+    StudioX4.say_error(TOOLNAME, error.message)
+  ensure
+    request.release if request
   end
 
   unless file_loaded?(__FILE__)

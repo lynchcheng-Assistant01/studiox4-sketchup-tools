@@ -1,6 +1,6 @@
 # StudioX4 SketchUp 建模外掛
 
-本次發行提供面磁磚分割 v1.10.0、圓角倒角 v2.3.0 和線轉管 v1.2.0，三款可單獨或合併安裝。格柵／百葉 v2.2.0 尚在驗證。安裝後在 SketchUp 的「擴充功能 → StudioX4」選單啟動工具。「關於 StudioX4」會列出已載入的版本。
+本次發行包括面磁磚分割 v1.10.1、圓角倒角 v2.3.1、格柵／百葉 v2.2.0 和線轉管 v1.2.1。四款可以單獨或合併安裝。安裝後在 SketchUp 的「擴充功能 → StudioX4」選單啟動工具。「關於 StudioX4」會列出已載入的版本。
 
 | 外掛 | 適用工作 |
 | --- | --- |
@@ -13,4 +13,16 @@
 
 [面磁磚分割的原始碼與歷次獨立版本](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles)
 
-[2026-12-01 四款十輪改進總表、量測與版本紀錄](docs/2026-12-01.md) · [圓角倒角驗證](docs/fillet.md) · [線轉管驗證](docs/tubes.md)
+[四款正式版評分、修正與原生驗證](docs/quality-2026-12-01.md) · [百葉使用與測試](extensions/louvres/README.md)
+
+[前次四款十輪改進總表、量測與版本紀錄](docs/2026-12-01.md) · [圓角 v2.3.0 驗證](docs/fillet.md) · [線轉管 v1.2.0 驗證](docs/tubes.md)
+
+## 重建本次安裝包
+
+使用 Python 3.8 或更新版本，在這個版本標籤的原始碼目錄執行以下指令。若要一起建置面磁磚，將它的 v1.10.1 來源放在相鄰的 `studiox4-face-tiles` 資料夾。
+
+```sh
+python3 scripts/build_rbz.py --date 2026-12-01 --output dist --face-tiles ../studiox4-face-tiles
+```
+
+省略 `--face-tiles` 可只建置此儲存庫內的三款。發布時已將重建產物與四個安裝包逐一比對。
