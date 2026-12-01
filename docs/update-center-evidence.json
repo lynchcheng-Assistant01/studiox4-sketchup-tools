@@ -1,0 +1,204 @@
+{
+  "feature": "X4 建模外掛內更新",
+  "subset_matrix": [
+    {
+      "loaded": [
+        "face_tiles"
+      ],
+      "visible_rows": 1,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "fillet"
+      ],
+      "visible_rows": 1,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "louvres"
+      ],
+      "visible_rows": 1,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "tubes"
+      ],
+      "visible_rows": 1,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "face_tiles",
+        "fillet"
+      ],
+      "visible_rows": 2,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "face_tiles",
+        "louvres"
+      ],
+      "visible_rows": 2,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "face_tiles",
+        "tubes"
+      ],
+      "visible_rows": 2,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "fillet",
+        "louvres"
+      ],
+      "visible_rows": 2,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "fillet",
+        "tubes"
+      ],
+      "visible_rows": 2,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    },
+    {
+      "loaded": [
+        "louvres",
+        "tubes"
+      ],
+      "visible_rows": 2,
+      "update_menus": 1,
+      "unloaded_files_written": false
+    }
+  ],
+  "windows_simulation": {
+    "ruby": "ruby 3.0.7p220 (2024-04-23 revision 724a071175) [x64-mingw32]",
+    "wine": "wine-11.0",
+    "works_with_all_or_any_two_or_one": true,
+    "scope": "Windows Ruby on Wine with SketchUp, HTTP and installation substitutes"
+  },
+  "native_macos": {
+    "process": "SketchUp / native menu and HtmlDialog, actual update button events, public GitHub HTTPS, built-in installer, clean restart",
+    "verified": {
+      "face_tiles": {
+        "loaded_before": "1.10.1",
+        "loaded_after": "1.11.0",
+        "native_archive_install_calls": 1,
+        "installer_returned_true": true,
+        "extra_temp_archive_sha_observed": false,
+        "sha256": "0a714c3fc3f3afb969f248ec271af2aedd21a995519fa34463c3af1eafaaeb5c",
+        "installed_files": 9
+      },
+      "fillet": {
+        "loaded_before": "2.3.1",
+        "loaded_after": "2.4.0",
+        "native_archive_install_calls": 1,
+        "installer_returned_true": true,
+        "extra_temp_archive_sha_observed": true,
+        "sha256": "07c7de29ead76ee6823a64c2eb99c14f25e69699b1036642057dab01e9b7d945",
+        "installed_files": 7
+      },
+      "louvres": {
+        "loaded_before": "2.2.0",
+        "loaded_after": "2.3.0",
+        "native_archive_install_calls": 1,
+        "installer_returned_true": true,
+        "extra_temp_archive_sha_observed": true,
+        "sha256": "73df7bc85f7f067d35179c8f25248513e6724f7d30c1462ae071fe3c39ce7728",
+        "installed_files": 7
+      },
+      "tubes": {
+        "loaded_before": "1.2.1",
+        "loaded_after": "1.3.0",
+        "native_archive_install_calls": 1,
+        "installer_returned_true": true,
+        "extra_temp_archive_sha_observed": true,
+        "sha256": "86d51c435a8f2897bbd8906e9bc71381f2bdd16509b9db8365f47f8b31bbd98e",
+        "installed_files": 7
+      }
+    },
+    "restarted_current": true,
+    "complex_model_unchanged_after_undo": true,
+    "complex_model": {
+      "tiles": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 25.11,
+        "count": 128,
+        "clipped": 10,
+        "mm2": 33372765.0,
+        "depth_mm": 10,
+        "volume_mm3": 333727650.0,
+        "expected_mm3": 333727650.0,
+        "extraction": "direct children named 磁磚 only",
+        "open_or_reversed_edges": 0
+      },
+      "fillet": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 7.18,
+        "faces": 614,
+        "linked_capitals_preserved": 3,
+        "inset_mm": 80.0,
+        "volume_mm3": 5570336867.969,
+        "smooth_expected_mm3": 5571019130.061,
+        "tolerance_fraction": 0.001,
+        "open_or_reversed_edges": 0
+      },
+      "louvres": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 28.48,
+        "rows": 61,
+        "segments": 82,
+        "volume_mm3": 120994890.784,
+        "expected_mm3": 120994890.784,
+        "open_or_reversed_edges": 0
+      },
+      "tubes": {
+        "ok": true,
+        "undo_restored": true,
+        "elapsed_ms": 22.39,
+        "segments": 144,
+        "miters": 143,
+        "faces": 1730,
+        "length_mm": 26762.844,
+        "volume_mm3": 72259678.771,
+        "expected_mm3": 72259678.771,
+        "open_or_reversed_edges": 0
+      }
+    },
+    "regression_suites": 15
+  },
+  "releases": {
+    "studiox4-sketchup-tools": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.2",
+    "studiox4-face-tiles": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.11.0"
+  },
+  "single_product_update_in_two_tool_install": {
+    "initially_loaded": {
+      "fillet": "2.3.1",
+      "face_tiles": "1.11.0"
+    },
+    "action": "update fillet from 2.3.1 to 2.4.0",
+    "untouched_partner": "face_tiles 1.11.0",
+    "untouched_partner_files": 9,
+    "passed": true
+  }
+}
