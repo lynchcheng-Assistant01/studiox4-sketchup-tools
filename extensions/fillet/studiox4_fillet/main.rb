@@ -12,7 +12,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 module StudioX4
 module Fillet
 
-  VERSION    = '2.4.0'
+  VERSION    = '2.5.0'
   TOOLNAME   = 'X4圓角倒角系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'

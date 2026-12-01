@@ -61,27 +61,34 @@ module UI
 end
 
 module StudioX4
-  def self.modeling_update_versions
-    { 'tubes' => '1.4.0' }
+  def self.modeling_update_inventory
+    {
+      'face_tiles' => { presence: 'missing', version: nil },
+      'fillet' => { presence: 'missing', version: nil },
+      'louvres' => { presence: 'missing', version: nil },
+      'tubes' => { presence: 'loaded', version: '1.4.0' }
+    }
   end
 
   def self.modeling_update_busy?
     false
   end
 
-  module ModelingUpdatesV1
+  module ModelingUpdatesV2
     class PanelServiceDouble
-      attr_reader :checks, :install_ids, :installed, :busy
-      attr_accessor :check_error
+      attr_reader :checks, :actions, :inventory, :busy
+      attr_accessor :check_error, :install_error
 
-      def initialize(installed:, busy:, publish:)
-        @installed = installed
+      def initialize(inventory:, busy:, publish:)
+        @inventory = inventory
         @busy = busy
         @publish = publish
         @checks = 0
-        @install_ids = []
-        @state = { rows: installed.call.map { |id, version| { id: id, name: '線轉管', installed: version } },
-                   checking: false, installing: nil }
+        @actions = []
+        rows = inventory.call.map do |id, item|
+          { id: id, name: id, installed: item[:version], presence: item[:presence], phase: 'idle' }
+        end
+        @state = { rows: rows, checking: false, installing: false }
       end
 
       def state
@@ -93,16 +100,20 @@ module StudioX4
         raise @check_error if @check_error
 
         emit(@state.merge(checking: true))
+        true
       end
 
-      def install(id)
-        @install_ids << id
-        emit(@state.merge(installing: id))
+      def install(id, intent)
+        @actions << [id, intent]
+        raise @install_error if @install_error
+
+        emit(@state.merge(installing: true))
+        true
       end
 
       def emit(state)
         @state = state
-        @publish.call(state)
+        @publish.call
         state
       end
     end
@@ -112,14 +123,14 @@ end
 require_relative '../extensions/tubes/studiox4_tubes/update_panel'
 
 class UpdatePanelTest < Minitest::Test
-  PANEL = StudioX4::ModelingUpdatesV1::Panel
+  PANEL = StudioX4::ModelingUpdatesV2::Panel
 
   def run
     factory = lambda do |*args, **keys|
       options = keys.empty? ? args.first : keys
-      StudioX4::ModelingUpdatesV1::PanelServiceDouble.new(**options)
+      StudioX4::ModelingUpdatesV2::PanelServiceDouble.new(**options)
     end
-    StudioX4::ModelingUpdatesV1::Service.stub(:new, factory) { super }
+    StudioX4::ModelingUpdatesV2::Service.stub(:new, factory) { super }
   end
 
   def setup
@@ -141,7 +152,8 @@ class UpdatePanelTest < Minitest::Test
 
     dialog.fire('update_panel_ready')
     assert_equal 1, service.checks
-    assert_equal({ 'tubes' => '1.4.0' }, service.installed.call)
+    assert_equal StudioX4.modeling_update_inventory, service.inventory.call
+    assert_equal %w[missing missing missing loaded], dialog.message[:rows].map { |row| row[:presence] }
     assert_equal false, service.busy.call
     assert_equal true, dialog.message[:checking]
     dialog.fire('update_panel_ready')
@@ -157,27 +169,54 @@ class UpdatePanelTest < Minitest::Test
     open = PANEL.show
     refute_same old, open
     assert_empty open.scripts
-    row = { id: 'tubes', name: '線轉管', installed: '1.4.0', version: '1.5.0',
-            phase: :available, message: '', notes: "<img src=x>\u2028繁中" }
-    current_service.emit(rows: [row], checking: false, installing: nil)
+    row = { id: 'louvres', name: '格柵／百葉', installed: nil, version: '2.4.0',
+            presence: 'missing', phase: 'installable', message: '', notes: "<img src=x>\u2028繁中" }
+    current_service.emit(rows: [row], checking: false, installing: false)
     assert_empty open.scripts
     old.fire('update_panel_ready')
     old.fire('check_updates')
-    old.fire('install_update', 'tubes')
+    old.fire('install_update', 'louvres', 'install')
+    old.fire('install_update', 'tubes', 'update')
     old.close
     assert_empty open.scripts
     assert_same open, PANEL.dialog
     assert_equal 1, current_service.checks
-    assert_empty current_service.install_ids
+    assert_empty current_service.actions
 
     open.fire('update_panel_ready')
     assert_same current_service, service
     assert_equal 1, current_service.checks
     assert_equal row[:notes], open.message[:rows].first[:notes]
     refute_includes open.scripts.last, "\u2028"
-    open.fire('install_update', 'tubes')
-    assert_equal ['tubes'], current_service.install_ids
-    assert_equal 'tubes', open.message[:installing]
+    open.fire('install_update', 'louvres', 'install')
+    assert_equal [['louvres', 'install']], current_service.actions
+    assert_equal true, open.message[:installing]
+    open.close
+    current_service.emit(rows: [row.merge(phase: 'installed', presence: 'unloaded', installed: '2.4.0')],
+                         checking: false, installing: false)
+    PANEL.show.tap do |reopened|
+      reopened.fire('update_panel_ready')
+      assert_equal true, reopened.message[:restart_required]
+      assert_equal 'installed', reopened.message[:rows].first[:phase]
+    end
+  end
+
+  def test_only_explicit_known_intents_reach_service
+    dialog = PANEL.show
+    dialog.fire('update_panel_ready')
+    dialog.fire('install_update', 'tubes')
+    dialog.fire('install_update', 'tubes', :update)
+    dialog.fire('install_update', 'tubes', 'replace')
+    dialog.fire('install_update', '', 'install')
+    assert_empty service.actions
+
+    dialog.fire('install_update', 'tubes', 'update')
+    assert_equal [['tubes', 'update']], service.actions
+    service.install_error = '裝置離線'
+    dialog.fire('install_update', 'face_tiles', 'install')
+    assert_equal [%w[tubes update], %w[face_tiles install]], service.actions
+    assert_includes dialog.message[:panel_error], '無法安裝外掛'
+    assert_includes dialog.message[:panel_error], '裝置離線'
   end
 
   def test_retries_after_service_error

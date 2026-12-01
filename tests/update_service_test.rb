@@ -10,7 +10,7 @@ module UI
 end
 
 class ModelingUpdateServiceTest < Minitest::Test
-  Service = StudioX4::ModelingUpdatesV1::Service
+  Service = StudioX4::ModelingUpdatesV2::Service
   OWNER = 'lynchcheng-Assistant01'
   TILES_REPO = "#{OWNER}/studiox4-face-tiles"
   FAMILY_REPO = "#{OWNER}/studiox4-sketchup-tools"
@@ -45,12 +45,30 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def setup
-    @versions = { 'face_tiles' => '1.9.99', 'fillet' => '2.3.1', 'louvres' => '2.2.0', 'tubes' => '1.2.2' }
+    @inventory = { 'face_tiles' => loaded('1.9.99'), 'fillet' => loaded('2.3.1'),
+                   'louvres' => loaded('2.2.0'), 'tubes' => loaded('1.2.2') }
     @busy = false
     @published = []
     @on_publish = nil
-    @service = Fixture.new(installed: -> { @versions }, busy: -> { @busy },
-                           publish: -> { @published << @service.state; @on_publish.call if @on_publish })
+    @inventory_error = false
+    @service = make_service
+  end
+
+  def loaded(version)
+    { presence: 'loaded', version: version }
+  end
+
+  def make_service
+    inventory = -> { raise 'inventory unavailable' if @inventory_error; @inventory }
+    Fixture.new(inventory: inventory, busy: -> { @busy },
+                publish: -> { @published << @service.state; @on_publish.call if @on_publish })
+  end
+
+  def no_install_requests(id)
+    before = @service.requests.length
+    refute @service.install(id, 'install')
+    refute @service.install(id, 'update')
+    assert_equal before, @service.requests.length
   end
 
   def asset(id, version, repo, tag, bytes = BYTES, **changes)
@@ -251,7 +269,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_external_version_change_blocks_downgrade_during_download
     check_repos
     @service.install('fillet')
-    @versions['fillet'] = '2.10.0'
+    @inventory['fillet'] = loaded('2.10.0')
     @service.reply(@service.requests.last, BYTES)
     assert_equal 'current', row('fillet')[:phase]
     assert_equal '2.10.0', row('fillet')[:installed]
@@ -272,17 +290,18 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_late_load_and_closed_panel_have_persistent_state
-    @versions.replace('fillet' => '2.3.1')
-    assert_equal 1, @service.state[:rows].length
+    @inventory.replace('fillet' => loaded('2.3.1'))
+    assert_equal %w[face_tiles fillet louvres tubes], @service.state[:rows].map { |entry| entry[:id] }
+    assert_equal 'unknown', row('louvres')[:presence]
     @service.check
     assert_equal 1, @service.requests.length
-    @versions['louvres'] = '2.1.0'
+    @inventory['louvres'] = loaded('2.1.0')
     assert_equal 'checking', row('louvres')[:phase]
     @on_publish = -> { raise 'dialog is closed' }
     @service.reply(repo_request(FAMILY_REPO), JSON.generate(family_release))
     assert_equal 'available', row('fillet')[:phase]
     assert_equal 'available', row('louvres')[:phase]
-    @versions['face_tiles'] = '1.10.0'
+    @inventory['face_tiles'] = loaded('1.10.0')
     assert_equal 'idle', row('face_tiles')[:phase]
     @on_publish = nil
     @service.check
@@ -291,10 +310,10 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_only_valid_running_version_can_be_updated
-    @versions.replace('fillet' => '2.3.1-beta', 'other' => '1.0.0')
+    @inventory.replace('fillet' => loaded('2.3.1-beta'), 'other' => loaded('1.0.0'))
     @service.check
     assert_empty @service.requests
-    assert_equal ['fillet'], @service.state[:rows].map { |row| row[:id] }
+    assert_equal %w[unknown loaded unknown unknown], @service.state[:rows].map { |entry| entry[:presence] }
     assert_equal 'error', row('fillet')[:phase]
   end
 
@@ -329,7 +348,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     def impostor.to_s
       '2.3.1'
     end
-    @versions['fillet'] = impostor
+    @inventory['fillet'] = loaded(impostor)
     @service.reply(@service.requests.last, BYTES)
     assert_empty @service.installs
     assert_equal 'error', row('fillet')[:phase]
@@ -342,6 +361,202 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert_equal 'error', row('face_tiles')[:phase]
     assert_equal 'available', row('fillet')[:phase]
     refute @service.state[:checking]
+  end
+
+
+  def test_catalog_one_loaded_three_missing_and_two_repo_checks
+    @inventory.replace('face_tiles' => loaded('1.10.2'), 'fillet' => { presence: 'missing' },
+                       'louvres' => { presence: 'missing' }, 'tubes' => { presence: 'missing' })
+    assert_equal %w[loaded missing missing missing], @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal 'idle', row('tubes')[:phase]
+    assert_nil row('louvres')[:installed]
+    no_install_requests('tubes')
+    check_repos
+    assert_equal %w[current installable installable installable], @service.state[:rows].map { |entry| entry[:phase] }
+    assert_equal [:release, :release], @service.requests.map { |request| request[:kind] }
+    assert_empty @service.installs
+  end
+
+  def test_catalog_two_loaded_two_missing_uses_distinct_intents
+    @inventory['louvres'] = { presence: 'missing' }
+    @inventory['tubes'] = { presence: 'missing' }
+    check_repos
+    assert_equal %w[available available installable installable], @service.state[:rows].map { |entry| entry[:phase] }
+    refute @service.install('fillet', 'install')
+    refute @service.install('tubes', 'update')
+    refute @service.install('tubes')
+    refute @service.install('tubes', :install)
+    assert_equal 2, @service.requests.length
+    assert @service.install('tubes', 'install')
+    refute @service.install('fillet', 'update')
+    request = @service.requests.last
+    assert_match(%r{/studiox4-tubes-v1\.2\.1\.rbz\z}, request[:url])
+    @service.reply(request, BYTES)
+    assert_equal ['studiox4-tubes-v1.2.1.rbz'], @service.installs.map { |entry| File.basename(entry.first) }
+    assert_equal %w[available available installable installed], @service.state[:rows].map { |entry| entry[:phase] }
+  end
+
+  def test_disabled_unloaded_and_unknown_never_gain_actions
+    @inventory.replace('face_tiles' => { presence: 'missing' },
+                       'fillet' => { presence: 'disabled', version: '2.3.1' },
+                       'louvres' => { presence: 'unloaded', version: '2.1.0' })
+    @service.check
+    assert_equal 1, @service.requests.length
+    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release))
+    assert_equal %w[installable idle idle idle], @service.state[:rows].map { |entry| entry[:phase] }
+    assert_equal %w[missing disabled unloaded unknown], @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal '2.3.1', row('fillet')[:installed]
+    assert_match(/停用/, row('fillet')[:message])
+    assert_match(/未載入/, row('louvres')[:message])
+    assert_match(/無法確認/, row('tubes')[:message])
+    %w[fillet louvres tubes].each { |id| no_install_requests(id) }
+    assert_empty @service.installs
+  end
+
+  def test_unreadable_and_inconsistent_inventory_is_unknown_and_clears_offers
+    check_repos
+    @inventory_error = true
+    assert_equal ['unknown'] * 4, @service.state[:rows].map { |entry| entry[:presence] }
+    no_install_requests('fillet')
+    refute @service.check
+    @inventory_error = false
+    @inventory['fillet'] = { presence: 'missing', version: '2.3.1' }
+    @inventory['tubes'] = 'missing'
+    assert_equal 'unknown', row('fillet')[:presence]
+    assert_equal 'unknown', row('tubes')[:presence]
+    no_install_requests('fillet')
+    assert_empty @service.installs
+  end
+
+  def test_hash_default_does_not_count_as_explicit_absence
+    @inventory = Hash.new { |_, _| { presence: 'missing' } }
+    @inventory['face_tiles'] = loaded('1.10.2')
+    @inventory['louvres'] = Hash.new { |_, key| key == 'presence' ? 'missing' : nil }
+    assert_equal %w[loaded unknown unknown unknown], @service.state[:rows].map { |entry| entry[:presence] }
+    @service.check
+    assert_equal 1, @service.requests.length
+    no_install_requests('fillet')
+    no_install_requests('louvres')
+  end
+
+  def test_presence_strings_from_inventory_cannot_mutate_existing_offer
+    presence = String.new('missing')
+    @inventory['fillet'] = { presence: presence }
+    check_repos
+    assert_equal 'installable', row('fillet')[:phase]
+    presence.replace('unloaded')
+    assert_equal %w[unloaded idle], row('fillet').values_at(:presence, :phase)
+    no_install_requests('fillet')
+  end
+
+  def test_stale_install_button_cannot_turn_into_update
+    @inventory['fillet'] = { presence: 'missing' }
+    check_repos
+    assert_equal 'installable', row('fillet')[:phase]
+    @inventory['fillet'] = loaded('2.3.1')
+    refute @service.install('fillet', 'install')
+    refute @service.install('fillet', 'update')
+    assert_equal 2, @service.requests.length
+    check_repos
+    assert_equal 'available', row('fillet')[:phase]
+    refute @service.install('fillet', 'install')
+    assert @service.install('fillet', 'update')
+  end
+
+  def test_fresh_install_is_invalidated_if_inventory_changes_during_download
+    %w[loaded disabled unloaded unknown].each do |presence|
+      @inventory['fillet'] = { presence: 'missing' }
+      check_repos
+      assert @service.install('fillet', 'install')
+      @inventory['fillet'] = { presence: presence, version: '2.3.1' }
+      @service.reply(@service.requests.last, BYTES)
+      assert_equal presence, row('fillet')[:presence]
+      refute_includes %w[installed installable available], row('fillet')[:phase]
+      assert_empty @service.installs
+    end
+  end
+
+  def test_observed_inventory_change_is_sticky_during_download
+    @inventory['fillet'] = { presence: 'missing' }
+    check_repos
+    @service.install('fillet', 'install')
+    @inventory['fillet'] = { presence: 'unloaded', version: '2.3.1' }
+    assert_equal 'unloaded', row('fillet')[:presence]
+    @inventory['fillet'] = { presence: 'missing' }
+    assert_equal 'missing', row('fillet')[:presence]
+    @service.reply(@service.requests.last, BYTES)
+    assert_empty @service.installs
+    assert_equal 'error', row('fillet')[:phase]
+  end
+
+  def test_loaded_base_version_change_also_invalidates_verified_offer
+    check_repos
+    assert @service.install('fillet', 'update')
+    @inventory['fillet'] = loaded('2.3.0')
+    @service.reply(@service.requests.last, BYTES)
+    assert_empty @service.installs
+    assert_equal 'error', row('fillet')[:phase]
+  end
+
+  def test_local_state_changes_during_installing_notification_are_safe
+    @inventory['fillet'] = { presence: 'missing' }
+    check_repos
+    @on_publish = lambda do
+      @inventory['fillet'] = { presence: 'disabled', version: '2.3.1' } if row('fillet')[:phase] == 'installing'
+    end
+    @service.install('fillet', 'install')
+    @service.reply(@service.requests.last, BYTES)
+    assert_empty @service.installs
+    assert_equal 'disabled', row('fillet')[:presence]
+    assert_match(/停用/, row('fillet')[:message])
+  end
+
+  def test_immediate_registration_preserves_pending_restart_and_other_offers
+    @inventory['fillet'] = { presence: 'missing' }
+    @inventory['louvres'] = { presence: 'missing' }
+    check_repos
+    @service.installer = lambda do |_path|
+      @inventory['fillet'] = loaded('2.3.2')
+      assert_equal 'installing', row('fillet')[:phase]
+      true
+    end
+    @service.install('fillet', 'install')
+    request = @service.requests.last
+    2.times { @service.reply(request, BYTES) }
+    assert_equal 1, @service.installs.length
+    assert_equal %w[loaded 2.3.2 installed], row('fillet').values_at(:presence, :installed, :phase)
+    assert_equal 'installable', row('louvres')[:phase]
+    check_repos
+    assert_equal 'installed', row('fillet')[:phase]
+    no_install_requests('fillet')
+    @inventory['fillet'] = { presence: 'unloaded', version: '2.3.2' }
+    assert_equal 'installed', row('fillet')[:phase]
+    @service = make_service
+    assert_equal %w[unloaded 2.3.2 idle], row('fillet').values_at(:presence, :installed, :phase)
+  end
+
+  def test_fresh_install_failure_allows_explicit_retry
+    @inventory['fillet'] = { presence: 'missing' }
+    check_repos
+    assert @service.install('fillet', 'install')
+    @service.reply(@service.requests.last, nil, '連線逾時')
+    assert_equal 'error', row('fillet')[:phase]
+    assert_empty @service.installs
+
+    check_repos
+    @service.installer = ->(_file) { false }
+    @service.install('fillet', 'install')
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 'error', row('fillet')[:phase]
+    refute File.directory?(File.dirname(@service.installs.last.first))
+
+    check_repos
+    @service.installer = ->(_file) { true }
+    @service.install('fillet', 'install')
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 'missing', row('fillet')[:presence]
+    assert_equal 'installed', row('fillet')[:phase]
+    no_install_requests('fillet')
   end
 
 end
@@ -381,7 +596,7 @@ end
 
 class ModelingGithubHttpTest < Minitest::Test
   NativeRequest = Sketchup::Http::Request
-  Publisher = StudioX4::ModelingUpdatesV1::GithubHttp
+  Publisher = StudioX4::ModelingUpdatesV2::GithubHttp
   API_URL = 'https://api.github.com/repos/lynchcheng-Assistant01/studiox4-face-tiles/releases/latest'
   ASSET_URL = 'https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.10.2/studiox4-face-tiles-v1.10.2.rbz'
 

@@ -26,7 +26,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
 module StudioX4
 module Tubes
 
-  VERSION  = '1.3.0'
+  VERSION  = '1.4.0'
   TOOLNAME = 'X4線轉管系統'
 
   MIN_MM  = 0.1

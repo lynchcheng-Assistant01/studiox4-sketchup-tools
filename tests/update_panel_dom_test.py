@@ -11,16 +11,27 @@ from playwright.sync_api import sync_playwright
 PANEL_FILE = Path(__file__).resolve().parents[1] / "extensions/tubes/studiox4_tubes/update_panel.rb"
 UPDATED = {
     "id": "tubes", "name": "X4 線轉管", "installed": "1.4.0", "version": "1.5.0",
-    "phase": "available", "message": "", "notes": "<img src=x onerror='window.injected=true'>\n修復轉角",
+    "presence": "loaded", "phase": "available", "message": "",
+    "notes": "<img src=x onerror='window.injected=true'>\n修復轉角",
 }
-CURRENT = {"id": "fillet", "name": "X4 圓角倒角", "installed": "2.3.1", "phase": "current"}
+CURRENT = {"id": "fillet", "name": "X4 圓角倒角", "installed": "2.3.1",
+           "presence": "loaded", "phase": "current"}
+OPTIONAL = {
+    "face_tiles": {"name": "X4 面磁磚分割", "version": "1.11.2"},
+    "louvres": {"name": "X4 格柵／百葉", "version": "2.3.2"},
+    "tubes": {"name": "X4 線轉管", "version": "1.5.0"},
+}
+
+
+def optional_row(id):
+    return OPTIONAL[id] | {"id": id, "installed": None, "presence": "missing", "phase": "installable"}
 
 
 class UpdatePanelDomTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         raw_html = subprocess.check_output([
-            "ruby", "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ModelingUpdatesV1::Panel::HTML)"
+            "ruby", "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ModelingUpdatesV2::Panel::HTML)"
         ])
         cls.url = "data:text/html;charset=utf-8;base64," + base64.b64encode(raw_html).decode("ascii")
         cls.playwright = sync_playwright().start()
@@ -47,7 +58,7 @@ class UpdatePanelDomTest(unittest.TestCase):
           window.sketchup = {
             update_panel_ready: () => calls.push(['ready']),
             check_updates: () => calls.push(['check']),
-            install_update: (id) => calls.push(['install', id])
+            install_update: (id, intent) => calls.push(['apply', id, intent])
           };
         """)
         self.page.goto(self.url)
@@ -68,10 +79,16 @@ class UpdatePanelDomTest(unittest.TestCase):
                       document.activeElement.tagName"""
         )
 
+    def row(self, id):
+        return self.page.locator(f'article[data-product-row="{id}"]')
+
+    def button(self, id):
+        return self.row(id).locator(f'button[data-product="{id}"]')
+
     def test_keyboard_refresh_and_install_preserve_focus(self):
         self.assertEqual([["ready"]], self.calls())
-        self.render([UPDATED, CURRENT, {"id": "louvres", "name": "未載入", "installed": None}])
-        self.assertEqual(2, self.page.locator("article[data-product-row]").count())
+        self.render([UPDATED, CURRENT, {"id": "louvres", "installed": None, "presence": "unloaded"}])
+        self.assertEqual(4, self.page.locator("article[data-product-row]").count())
         self.page.keyboard.press("Tab")
         self.assertEqual("check-updates", self.focused())
         self.page.keyboard.press("Enter")
@@ -84,7 +101,7 @@ class UpdatePanelDomTest(unittest.TestCase):
         self.page.keyboard.press("Tab")
         self.assertEqual("tubes", self.focused())
         self.page.keyboard.press("Enter")
-        self.assertEqual(["install", "tubes"], self.calls()[-1])
+        self.assertEqual(["apply", "tubes", "update"], self.calls()[-1])
         self.render([UPDATED | {"phase": "downloading"}, CURRENT], installing="tubes")
         self.assertEqual("tubes", self.focused())
         self.assertEqual("true", self.update.get_attribute("aria-disabled"))
@@ -95,8 +112,86 @@ class UpdatePanelDomTest(unittest.TestCase):
         self.render([UPDATED | {"phase": "installed"}, CURRENT])
         self.assertTrue(self.page.locator("#restart-notice").is_visible())
         self.assertIn("儲存模型", self.page.locator("#restart-notice").inner_text())
-        self.assertEqual("H2", self.focused())
+        self.assertEqual("title-tubes", self.focused())
         self.assertTrue(self.update.is_hidden())
+        self.assertFalse(self.errors)
+
+    def test_three_optional_products_and_one_loaded_choose_exact_target(self):
+        choices = [optional_row(id) for id in OPTIONAL]
+        self.render([CURRENT, *choices])
+        self.assertEqual(4, self.page.locator("article[data-product-row]").count())
+        self.assertIn("3 款可安裝", self.page.locator("#status").inner_text())
+        self.assertNotIn("可更新", self.page.locator("#status").inner_text())
+        for id in OPTIONAL:
+            self.assertEqual("missing", self.row(id).get_attribute("data-presence"))
+            self.assertIn("未安裝", self.row(id).inner_text())
+            self.assertIn("v" + OPTIONAL[id]["version"], self.row(id).inner_text())
+            self.assertTrue(self.row(id).locator(".description").is_visible())
+            self.assertEqual("安裝", self.button(id).inner_text())
+            self.assertEqual("install", self.button(id).get_attribute("data-intent"))
+
+        self.button("louvres").focus()
+        self.page.keyboard.press("Enter")
+        self.assertEqual([["ready"], ["apply", "louvres", "install"]], self.calls())
+        self.page.evaluate("document.querySelector('[data-product=tubes]').click()")
+        self.assertEqual(2, len(self.calls()))
+        self.assertEqual("louvres", self.focused())
+
+        selected = optional_row("louvres") | {"phase": "downloading"}
+        self.render([CURRENT, optional_row("face_tiles"), selected, optional_row("tubes")], installing=True)
+        self.assertEqual("louvres", self.focused())
+        self.assertNotIn("更新", self.page.locator("#status").inner_text())
+        selected |= {"phase": "installed", "presence": "unloaded", "installed": "2.3.2"}
+        self.render([CURRENT, optional_row("face_tiles"), selected, optional_row("tubes")])
+        self.assertEqual("installed", self.row("louvres").get_attribute("data-phase"))
+        self.assertEqual("unloaded", self.row("louvres").get_attribute("data-presence"))
+        self.assertNotIn("未安裝", self.row("louvres").inner_text())
+        self.assertNotIn("尚未載入", self.row("louvres").inner_text())
+        self.assertIn("待重開", self.row("louvres").inner_text())
+        self.assertIn("待重開", self.page.locator("#status").inner_text())
+        self.assertNotIn("更新", self.page.locator("#restart-notice").inner_text())
+        self.assertTrue(self.button("louvres").is_hidden())
+        self.assertEqual("title-louvres", self.focused())
+        for id in ("face_tiles", "tubes"):
+            self.assertEqual("installable", self.row(id).get_attribute("data-phase"))
+            self.assertEqual("false", self.button(id).get_attribute("aria-disabled"))
+        self.assertEqual([["ready"], ["apply", "louvres", "install"]], self.calls())
+        self.assertFalse(self.errors)
+
+    def test_non_actionable_presence_and_mixed_summary(self):
+        self.render([
+            optional_row("face_tiles") | {"presence": "disabled", "installed": "1.11.1"},
+            CURRENT | {"presence": "unloaded", "phase": "available"},
+            optional_row("louvres") | {"presence": "unknown"},
+            UPDATED,
+        ])
+        for id, label in (("face_tiles", "已停用"), ("fillet", "尚未載入"), ("louvres", "無法判讀")):
+            self.assertIn(label, self.row(id).inner_text())
+            self.assertTrue(self.button(id).is_hidden())
+        self.assertIn("1 款可更新", self.page.locator("#status").inner_text())
+        self.assertNotIn("可安裝", self.page.locator("#status").inner_text())
+
+        self.render([optional_row("face_tiles"), CURRENT, UPDATED])
+        self.assertIn("1 款可安裝", self.page.locator("#status").inner_text())
+        self.assertIn("1 款可更新", self.page.locator("#status").inner_text())
+        self.assertEqual("unknown", self.row("louvres").get_attribute("data-presence"))
+        self.assertTrue(self.button("louvres").is_hidden())
+        self.assertFalse(self.errors)
+
+    def test_each_catalog_button_sends_only_its_own_install(self):
+        missing = [optional_row(id) for id in OPTIONAL] + [
+            CURRENT | {"presence": "missing", "installed": None, "version": "2.3.2", "phase": "installable"}
+        ]
+        self.render(missing)
+        self.assertIn("4 款可安裝", self.page.locator("#status").inner_text())
+        for choice in missing:
+            id = choice["id"]
+            self.assertEqual("安裝", self.button(id).inner_text())
+            self.button(id).click()
+            self.assertEqual(["apply", id, "install"], self.calls()[-1])
+            self.assertEqual(4, self.page.locator('button[data-product][aria-disabled="true"]').count())
+            self.render(missing)
+        self.assertEqual([["ready"], *[["apply", row["id"], "install"] for row in missing]], self.calls())
         self.assertFalse(self.errors)
 
     def test_release_text_errors_and_narrow_dark_layout(self):
@@ -120,8 +215,8 @@ class UpdatePanelDomTest(unittest.TestCase):
         self.check.click()
         self.assertEqual(["check"], self.calls()[-1])
         self.render([])
-        self.assertIn("沒有已載入", self.page.locator("#status").inner_text())
-        self.assertTrue(self.page.locator("#updates").is_hidden())
+        self.assertEqual(4, self.page.locator('article[data-presence="unknown"]').count())
+        self.assertEqual(0, self.page.locator('button[data-product]:visible').count())
         self.assertFalse(self.errors)
 
 
