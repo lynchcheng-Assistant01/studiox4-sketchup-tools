@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "official": {
+    "tiles": {
+      "archive": "studiox4-face-tiles-v1.10.1.rbz",
+      "sha256": "e061173dce4608344eb0fddfee24a82ae1db017bf6769a5dac85851321dc979b",
+      "version": "1.10.1",
+      "module": "FaceTiles",
+      "tool": "X4面磁磚分割系統",
+      "menu": "面磁磚分割…",
+      "root": "studiox4_face_tiles.rb",
+      "files": {
+        "studiox4_face_tiles.rb": "6ac7060b678fc8e83bc9609c9918d361bfff9dcf5f93b868b22a78bfda4bee9b",
+        "studiox4_face_tiles/main.rb": "4fb512d2c54935ab2552884e80061b0d32129a30cb182c49f1f84ea7b84c58cd",
+        "studiox4_face_tiles/planning.rb": "724d731e4fc03e73cba05019afac16fd64fe5bc27c709e80172b20b02b4e17b3",
+        "studiox4_face_tiles/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2",
+        "studiox4_face_tiles/tool.rb": "e3fcd00e9eae46a1235545d9036f40fc285a7e0de48fdb30dcc46063f7885adc",
+        "studiox4_face_tiles/LICENSE.txt": "7cb06123776cce1e8d0cb13584a5646cdef8511898b8fcc37888f842ffe78b44"
+      }
+    },
+    "fillet": {
+      "archive": "studiox4-fillet-v2.3.1.rbz",
+      "sha256": "73add5f01d2573628f04d12e94607c2c5ef159c14ded7292e17b519b4fa0a170",
+      "version": "2.3.1",
+      "module": "Fillet",
+      "tool": "X4圓角倒角系統",
+      "menu": "圓角倒角…",
+      "root": "studiox4_fillet.rb",
+      "files": {
+        "studiox4_fillet.rb": "c0a16234665c3214dd2483effc8c7b4af984ba8dcc3dec9ed30a64d3b9c9c88b",
+        "studiox4_fillet/main.rb": "111062cdec2cb0240903114fc5e0b1f41ec103e0eb653d657483ab3afdc0c5e5",
+        "studiox4_fillet/solid.rb": "9d334f4d39e64271de3c692ca87a495e3891ec5d911ddd53666a34db8fd298ce",
+        "studiox4_fillet/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2"
+      }
+    },
+    "louvres": {
+      "archive": "studiox4-louvres-v2.2.0.rbz",
+      "sha256": "71ff9a2e42207f62794b03143002c73817482091b85bfa96877de9345d484f60",
+      "version": "2.2.0",
+      "module": "Louvres",
+      "tool": "X4格柵/百葉系統",
+      "menu": "格柵/百葉…",
+      "root": "studiox4_louvres.rb",
+      "files": {
+        "studiox4_louvres.rb": "41d424dd90671c1a99c8ba1f03f9dd1a3e2814b6270704bd8dc865c2ab683342",
+        "studiox4_louvres/main.rb": "80fec72c7fd3349fa107b0e30550c1e55899185f236edfbd95898899d5a40ec8",
+        "studiox4_louvres/section_mesh.rb": "dc677379c6f06e09691ddf597c89f2cd43b02e3deafc6f45eb93aa8533ace13a",
+        "studiox4_louvres/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2"
+      }
+    },
+    "tubes": {
+      "archive": "studiox4-tubes-v1.2.1.rbz",
+      "sha256": "4050420b36d4bcf9d6ee2e97ecbd26a00cb8693cac1df76b0149b8031ca8f2aa",
+      "version": "1.2.1",
+      "module": "Tubes",
+      "tool": "X4線轉管系統",
+      "menu": "線轉管／型材…",
+      "root": "studiox4_tubes.rb",
+      "files": {
+        "studiox4_tubes.rb": "c8bd4a97c8dcd0b067d03352c74d9df060aa4097044258e7f7531a72dfa504e4",
+        "studiox4_tubes/main.rb": "1cb9bd85ef85d9de1a144e7ef94ea64924b96644a369e25c08bd8f91adbf6acd",
+        "studiox4_tubes/request.rb": "6c2056fa47fe5be73e886a3f54f4e46066bf36f66635c071a9c9b09e6c07e69a",
+        "studiox4_tubes/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2"
+      }
+    }
+  },
+  "previous": {
+    "tiles": {
+      "archive": "studiox4-face-tiles-v1.10.0.rbz",
+      "sha256": "0d2495b5fe5f22a7129cd004a889ec6a194f920a0d43eedd3fca6b27d8260e3d",
+      "version": "1.10.0",
+      "module": "FaceTiles",
+      "tool": "X4面磁磚分割系統",
+      "menu": "面磁磚分割…",
+      "root": "studiox4_face_tiles.rb",
+      "files": {
+        "studiox4_face_tiles.rb": "20a75f4da6c5195dcb916e21600595d0f653b8dbe038e11838cb354afab8196d",
+        "studiox4_face_tiles/tool.rb": "e3fcd00e9eae46a1235545d9036f40fc285a7e0de48fdb30dcc46063f7885adc",
+        "studiox4_face_tiles/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2",
+        "studiox4_face_tiles/main.rb": "bc24df8eba79692f4187146a6addaa4c068723ab367a6bf8a8d3ed4cc2976cee",
+        "studiox4_face_tiles/planning.rb": "5cfc62481114314fcf057d4bc3b7cf1b6649e64a7b5cdf9dfb56d4635957c44a",
+        "studiox4_face_tiles/LICENSE.txt": "7cb06123776cce1e8d0cb13584a5646cdef8511898b8fcc37888f842ffe78b44"
+      }
+    },
+    "fillet": {
+      "archive": "studiox4-fillet-v2.3.0.rbz",
+      "sha256": "34726523b2827622ed181fe1008392a71feb914397244a78a317f0dff337e153",
+      "version": "2.3.0",
+      "module": "Fillet",
+      "tool": "X4圓角倒角系統",
+      "menu": "圓角倒角…",
+      "root": "studiox4_fillet.rb",
+      "files": {
+        "studiox4_fillet.rb": "69df647a80531ced30f4d39e7d72bcdaa1035de15dda510ae6735815abda85ec",
+        "studiox4_fillet/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2",
+        "studiox4_fillet/main.rb": "5b4e07ac30a62efa8edd3d3d8253bb64a3626787f58503e5bd155c4f8256f103",
+        "studiox4_fillet/solid.rb": "c82259250f0e97f31fa2826148eb6f2a3affc5ef57929e0b588605342e1197d3"
+      }
+    },
+    "louvres": {
+      "archive": "studiox4-louvres-v2.1.0.rbz",
+      "sha256": "748de20a77ae228593349563fa932a11ef257ec9cc4f6cfbe2a799d521779f67",
+      "version": "2.1.0",
+      "module": "Louvres",
+      "tool": "X4格柵/百葉系統",
+      "menu": "格柵/百葉…",
+      "root": "studiox4_louvres.rb",
+      "files": {
+        "studiox4_louvres.rb": "d587693c5a3b14cbbd6c6c4ed358faaab3c0e237a71337d9bd97f1cdfeefd656",
+        "studiox4_louvres/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2",
+        "studiox4_louvres/main.rb": "291f936fd03aa832625b10bae03f283a571ecba0bd8dfb96e6ef6744d76d430c"
+      }
+    },
+    "tubes": {
+      "archive": "studiox4-tubes-v1.2.0.rbz",
+      "sha256": "0de42e566d2098f82c8b8bf16600d0c8380e47f883695c50324399798442eaff",
+      "version": "1.2.0",
+      "module": "Tubes",
+      "tool": "X4線轉管系統",
+      "menu": "線轉管／型材…",
+      "root": "studiox4_tubes.rb",
+      "files": {
+        "studiox4_tubes.rb": "6366d9a07ca2aac3877acb3e0ae0086521d46665175f9110052d7da45dbe9d73",
+        "studiox4_tubes/studiox4_shared.rb": "ede50ee31d7f8c1068e5932e38da79f93e1bac8c9b17a9ed49a18ff4fae3ffb2",
+        "studiox4_tubes/main.rb": "1e11d2e68ecad8b1b93ab0bd031508aff12f7d459403e18a419f90b965ba3bb0"
+      }
+    }
+  }
+}
