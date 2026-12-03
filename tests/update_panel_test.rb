@@ -61,7 +61,7 @@ module UI
 end
 
 module StudioX4
-  def self.modeling_update_inventory
+  def self.inventory_fixture
     {
       'face_tiles' => { presence: 'missing', version: nil },
       'fillet' => { presence: 'missing', version: nil },
@@ -70,11 +70,11 @@ module StudioX4
     }
   end
 
-  def self.modeling_update_busy?
+  def self.catalog_busy?
     false
   end
 
-  module ModelingUpdatesV2
+  module ExtensionCatalogV3
     class PanelServiceDouble
       attr_reader :checks, :actions, :inventory, :busy
       attr_accessor :check_error, :install_error
@@ -123,18 +123,41 @@ end
 require_relative '../extensions/tubes/studiox4_tubes/update_panel'
 
 class UpdatePanelTest < Minitest::Test
-  PANEL = StudioX4::ModelingUpdatesV2::Panel
+  PANEL = StudioX4::ExtensionCatalogV3::Panel
 
   def run
     factory = lambda do |*args, **keys|
       options = keys.empty? ? args.first : keys
-      StudioX4::ModelingUpdatesV2::PanelServiceDouble.new(**options)
+      StudioX4::ExtensionCatalogV3::PanelServiceDouble.new(**options)
     end
-    StudioX4::ModelingUpdatesV2::Service.stub(:new, factory) { super }
+    StudioX4::ExtensionCatalogV3::Inventory.stub(:read, StudioX4.inventory_fixture) do
+      StudioX4::ExtensionCatalogV3::Service.stub(:new, factory) { super }
+    end
   end
 
   def setup
     PANEL.instance_variables.each { |name| PANEL.remove_instance_variable(name) }
+  end
+
+  def test_v3_keeps_an_active_v2_installer_visible_and_then_takes_over_the_dialog
+    legacy = StudioX4.const_set(:ModelingUpdatesV2, Module.new)
+    legacy_panel = legacy.const_set(:Panel, Module.new)
+    dialog = UI::HtmlDialog.new({})
+    legacy_service = Struct.new(:state).new({ installing: true })
+    legacy_panel.instance_variable_set(:@service, legacy_service)
+    legacy_panel.define_singleton_method(:dialog) { dialog }
+    dialog.set_on_closed {}
+    dialog.show
+
+    assert_same dialog, PANEL.show
+    assert_equal 1, dialog.front_count
+    assert_nil PANEL.dialog
+
+    legacy_service.state[:installing] = false
+    assert_same PANEL.show, PANEL.dialog
+    refute dialog.visible?
+  ensure
+    StudioX4.send(:remove_const, :ModelingUpdatesV2) if legacy
   end
 
   def service
@@ -152,7 +175,7 @@ class UpdatePanelTest < Minitest::Test
 
     dialog.fire('update_panel_ready')
     assert_equal 1, service.checks
-    assert_equal StudioX4.modeling_update_inventory, service.inventory.call
+    assert_equal StudioX4.inventory_fixture, service.inventory.call
     assert_equal %w[missing missing missing loaded], dialog.message[:rows].map { |row| row[:presence] }
     assert_equal false, service.busy.call
     assert_equal true, dialog.message[:checking]

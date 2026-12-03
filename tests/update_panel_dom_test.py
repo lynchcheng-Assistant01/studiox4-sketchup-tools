@@ -9,6 +9,10 @@ from playwright.sync_api import sync_playwright
 
 
 PANEL_FILE = Path(__file__).resolve().parents[1] / "extensions/tubes/studiox4_tubes/update_panel.rb"
+PRODUCT_IDS = [
+    "renderer", "face_tiles", "fillet", "louvres", "tubes", "shell", "slicer",
+    "bezier_line", "material_replacer", "solid_inspector",
+]
 UPDATED = {
     "id": "tubes", "name": "X4 線轉管", "installed": "1.4.0", "version": "1.5.0",
     "presence": "loaded", "phase": "available", "message": "",
@@ -31,7 +35,8 @@ class UpdatePanelDomTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         raw_html = subprocess.check_output([
-            "ruby", "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ModelingUpdatesV2::Panel::HTML)"
+            "ruby", "-r", str(PANEL_FILE.with_name("update_service.rb")),
+            "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ExtensionCatalogV3::Panel::HTML)"
         ])
         cls.url = "data:text/html;charset=utf-8;base64," + base64.b64encode(raw_html).decode("ascii")
         cls.playwright = sync_playwright().start()
@@ -88,7 +93,7 @@ class UpdatePanelDomTest(unittest.TestCase):
     def test_keyboard_refresh_and_install_preserve_focus(self):
         self.assertEqual([["ready"]], self.calls())
         self.render([UPDATED, CURRENT, {"id": "louvres", "installed": None, "presence": "unloaded"}])
-        self.assertEqual(4, self.page.locator("article[data-product-row]").count())
+        self.assertEqual(10, self.page.locator("article[data-product-row]").count())
         self.page.keyboard.press("Tab")
         self.assertEqual("check-updates", self.focused())
         self.page.keyboard.press("Enter")
@@ -119,7 +124,7 @@ class UpdatePanelDomTest(unittest.TestCase):
     def test_three_optional_products_and_one_loaded_choose_exact_target(self):
         choices = [optional_row(id) for id in OPTIONAL]
         self.render([CURRENT, *choices])
-        self.assertEqual(4, self.page.locator("article[data-product-row]").count())
+        self.assertEqual(10, self.page.locator("article[data-product-row]").count())
         self.assertIn("3 款可安裝", self.page.locator("#status").inner_text())
         self.assertNotIn("可更新", self.page.locator("#status").inner_text())
         for id in OPTIONAL:
@@ -179,17 +184,23 @@ class UpdatePanelDomTest(unittest.TestCase):
         self.assertFalse(self.errors)
 
     def test_each_catalog_button_sends_only_its_own_install(self):
-        missing = [optional_row(id) for id in OPTIONAL] + [
-            CURRENT | {"presence": "missing", "installed": None, "version": "2.3.2", "phase": "installable"}
+        missing = [
+            {"id": id, "presence": "missing", "installed": None, "version": "2.3.2", "phase": "installable"}
+            for id in PRODUCT_IDS
         ]
-        self.render(missing)
-        self.assertIn("4 款可安裝", self.page.locator("#status").inner_text())
+        self.render(list(reversed(missing)))
+        self.assertEqual(PRODUCT_IDS, self.page.locator("[data-product-row]").evaluate_all(
+            "(rows) => rows.map((row) => row.dataset.productRow)"
+        ))
+        self.assertIn("10 款可安裝", self.page.locator("#status").inner_text())
         for choice in missing:
             id = choice["id"]
             self.assertEqual("安裝", self.button(id).inner_text())
+            self.assertTrue(self.row(id).locator(".description").is_visible())
+            self.assertTrue(self.row(id).locator(".description").inner_text().strip())
             self.button(id).click()
             self.assertEqual(["apply", id, "install"], self.calls()[-1])
-            self.assertEqual(4, self.page.locator('button[data-product][aria-disabled="true"]').count())
+            self.assertEqual(10, self.page.locator('button[data-product][aria-disabled="true"]').count())
             self.render(missing)
         self.assertEqual([["ready"], *[["apply", row["id"], "install"] for row in missing]], self.calls())
         self.assertFalse(self.errors)
@@ -215,7 +226,7 @@ class UpdatePanelDomTest(unittest.TestCase):
         self.check.click()
         self.assertEqual(["check"], self.calls()[-1])
         self.render([])
-        self.assertEqual(4, self.page.locator('article[data-presence="unknown"]').count())
+        self.assertEqual(10, self.page.locator('article[data-presence="unknown"]').count())
         self.assertEqual(0, self.page.locator('button[data-product]:visible').count())
         self.assertFalse(self.errors)
 

@@ -7,17 +7,24 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
-UPDATE_FILES = ('update_entry.rb', 'update_service.rb', 'update_panel.rb')
+UPDATE_FILES = ('update_entry.rb', 'update_service.rb', 'update_panel.rb', 'catalog_24.png', 'catalog_32.png')
+FAMILY = ('fillet', 'louvres', 'tubes')
+MODELING = ('shell', 'slicer', 'bezier_line', 'material_replacer', 'solid_inspector')
+RESOURCE_TYPES = {'.rb', '.png', '.svg', '.pdf', '.html', '.css', '.js', '.json'}
+VERSION = r"'([0-9]+\.[0-9]+\.[0-9]+)'"
 
 
-def sync_updater(sources, write=False):
-    # All standalone RBZs ship the same update center. The tube extension
-    # owns the checked-in reference copy, including the lazy-loading entry.
+def plugin_slug(name):
+    return ('x4_' if name in MODELING else 'studiox4_') + name
+
+
+def sync_updater(runtimes, write=False):
+    # The tube runtime owns the catalog copied into each standalone RBZ.
     canonical = ROOT / 'extensions/tubes/studiox4_tubes'
     for filename in UPDATE_FILES:
         reference = (canonical / filename).read_bytes()
-        for name, source in sources.items():
-            target = source / ('studiox4_' + name) / filename
+        for runtime in runtimes:
+            target = runtime / filename
             if target.is_file() and target.read_bytes() == reference:
                 continue
             if not write:
@@ -26,15 +33,29 @@ def sync_updater(sources, write=False):
 
 
 def package(source, name, output, release_date):
-    slug = 'studiox4_' + name
+    slug = plugin_slug(name)
     loader = source / (slug + '.rb')
     runtime = source / slug
-    version = re.search(r"^\s*VERSION\s*=\s*'([0-9.]+)'", (runtime / 'main.rb').read_text(encoding='utf-8'), re.M)
-    if not version or not re.search(r"ext\.version\s*=\s*'" + re.escape(version[1]) + "'", loader.read_text(encoding='utf-8')):
+    loader_text = loader.read_text(encoding='utf-8')
+    main = (runtime / 'main.rb').read_text(encoding='utf-8')
+    version = re.search(r'^\s*(?:ext|extension)\.version\s*=\s*' + VERSION, loader_text, re.M)
+    if version is None and re.search(r'^\s*extension\.version\s*=\s*VERSION\s*$', loader_text, re.M):
+        version = re.search(r'^\s*VERSION\s*=\s*' + VERSION, loader_text, re.M)
+    runtime_version = re.search(r'^\s*VERSION\s*=\s*' + VERSION, main, re.M)
+    if not version or (runtime_version and version[1] != runtime_version[1]) or (name in (*FAMILY, 'face_tiles') and not runtime_version):
         raise ValueError(f'{slug}: loader and runtime versions differ')
-    files = {path.relative_to(source).as_posix(): path for path in [loader, *sorted(runtime.rglob('*.rb'))]}
+    files = {loader.name: loader}
+    for path in sorted(runtime.rglob('*')):
+        relative = path.relative_to(source)
+        if any(part.startswith('.') for part in relative.parts) or path.is_dir():
+            continue
+        if path.is_symlink() or path.suffix.lower() not in RESOURCE_TYPES:
+            raise ValueError(f'{slug}: unexpected resource {relative}')
+        files[relative.as_posix()] = path
     if name == 'face_tiles':
         files[slug + '/LICENSE.txt'] = source / 'LICENSE.txt'
+    if len({p.casefold() for p in files}) != len(files):
+        raise ValueError(f'{slug}: case-insensitive filename collision')
     destination = output / (slug.replace('_', '-') + '-v' + version[1] + '.rbz')
     timestamp = (release_date.year, release_date.month, release_date.day, 0, 0, 0)
     with zipfile.ZipFile(destination, 'w') as archive:
@@ -51,13 +72,20 @@ if __name__ == '__main__':
     parser.add_argument('--date', required=True, type=date.fromisoformat, help='YYYY-MM-DD')
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--face-tiles', type=Path, help='Optional studiox4-face-tiles source checkout')
+    parser.add_argument('--modeling', type=Path, help='Optional X4_SketchUp source directory for the five new tools')
+    parser.add_argument('--renderer', type=Path, help='Optional renderer source checkout to verify or synchronize before its separate build')
     parser.add_argument('--sync-updater', action='store_true',
                         help='Copy the reference update center into the selected source trees before building')
     args = parser.parse_args()
     args.output.mkdir(exist_ok=True, parents=True)
-    sources = {name: ROOT / 'extensions' / name for name in ('fillet', 'louvres', 'tubes')}
+    sources = {name: ROOT / 'extensions' / name for name in FAMILY}
     if args.face_tiles:
         sources['face_tiles'] = args.face_tiles
-    sync_updater(sources, write=args.sync_updater)
+    if args.modeling:
+        sources.update({name: args.modeling / 'extensions' for name in MODELING})
+    runtimes = [source / plugin_slug(name) for name, source in sources.items()]
+    if args.renderer:
+        runtimes.append(args.renderer / 'extension' / 'studiox4_openai_render')
+    sync_updater(runtimes, write=args.sync_updater)
     for plugin, directory in sources.items():
         print(package(directory, plugin, args.output, args.date))

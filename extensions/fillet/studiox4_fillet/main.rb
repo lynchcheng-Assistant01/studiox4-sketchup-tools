@@ -12,7 +12,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 module StudioX4
 module Fillet
 
-  VERSION    = '2.5.0'
+  VERSION    = '2.5.1'
   TOOLNAME   = 'X4圓角倒角系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -214,7 +214,16 @@ module Fillet
   unless file_loaded?(__FILE__)
     Sketchup.require(File.join(File.dirname(__FILE__), 'solid'))
     m = StudioX4.respond_to?(:menu) ? StudioX4.menu : UI.menu('Extensions').add_submenu('StudioX4')
-    m.add_item('圓角倒角…') { StudioX4.with_modeling_command { prompt_solid } }
+    command = UI::Command.new('圓角倒角…') { StudioX4.with_catalog_modeling_command('fillet') { prompt_solid } }
+    command.tooltip = '圓角倒角'
+    command.status_bar_text = '選取實體的邊或整個物件，設定圓角半徑或倒角偏移。'
+    command.small_icon = File.join(__dir__, 'icons', 'fillet_24.png')
+    command.large_icon = File.join(__dir__, 'icons', 'fillet_32.png')
+    m.add_item(command)
+
+    @toolbar = UI::Toolbar.new(TOOLNAME)
+    @toolbar.add_item(command)
+    @toolbar.get_last_state == TB_NEVER_SHOWN ? @toolbar.show : @toolbar.restore
     # 「關於」由共用層統一放在分頁最後，每支外掛不要各放一個
     StudioX4.register_tool(TOOLNAME, VERSION) if StudioX4.respond_to?(:register_tool)
     file_loaded(__FILE__)

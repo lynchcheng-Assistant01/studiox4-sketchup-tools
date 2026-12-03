@@ -10,11 +10,25 @@ module UI
 end
 
 class ModelingUpdateServiceTest < Minitest::Test
-  Service = StudioX4::ModelingUpdatesV2::Service
+  Service = StudioX4::ExtensionCatalogV3::Service
   OWNER = 'lynchcheng-Assistant01'
   TILES_REPO = "#{OWNER}/studiox4-face-tiles"
   FAMILY_REPO = "#{OWNER}/studiox4-sketchup-tools"
   FAMILY_TAG = 'v2026.12.1.2'
+  RENDERER_REPO = "#{OWNER}/studiox4-render-downloads"
+  LEGACY_IDS = %w[face_tiles fillet louvres tubes].freeze
+  CATALOG_ASSETS = {
+    'renderer' => 'StudioX4-OpenAI-Render-3.10-mac-windows.rbz',
+    'face_tiles' => 'studiox4-face-tiles-v1.10.2.rbz',
+    'fillet' => 'studiox4-fillet-v2.3.2.rbz',
+    'louvres' => 'studiox4-louvres-v2.2.0.rbz',
+    'tubes' => 'studiox4-tubes-v1.2.1.rbz',
+    'shell' => 'x4-shell-v1.0.1.rbz',
+    'slicer' => 'x4-slicer-v1.0.1.rbz',
+    'bezier_line' => 'x4-bezier-line-v1.0.1.rbz',
+    'material_replacer' => 'x4-material-replacer-v1.0.1.rbz',
+    'solid_inspector' => 'x4-solid-inspector-v1.0.1.rbz'
+  }.freeze
   BYTES = 'verified binary update'.b.freeze
 
   class Fixture < Service
@@ -73,6 +87,10 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def asset(id, version, repo, tag, bytes = BYTES, **changes)
     filename = "studiox4-#{id.tr('_', '-')}-v#{version}.rbz"
+    release_asset(filename, repo, tag, bytes, **changes)
+  end
+
+  def release_asset(filename, repo, tag, bytes = BYTES, **changes)
     {
       'name' => filename,
       'browser_download_url' => "https://github.com/#{repo}/releases/download/#{tag}/#{filename}",
@@ -90,6 +108,16 @@ class ModelingUpdateServiceTest < Minitest::Test
                          asset('tubes', '1.2.1', FAMILY_REPO, FAMILY_TAG)], **changes)
   end
 
+  def renderer_release(tag = 'v3.10', **changes)
+    filename = "StudioX4-OpenAI-Render-#{tag.delete_prefix('v')}-mac-windows.rbz"
+    release(tag, [release_asset(filename, RENDERER_REPO, tag)], **changes)
+  end
+
+  def full_family_release
+    new_assets = CATALOG_ASSETS.values.grep(/^x4-/).map { |filename| release_asset(filename, FAMILY_REPO, FAMILY_TAG) }
+    family_release(assets: family_release['assets'] + new_assets)
+  end
+
   def release(tag, assets, **changes)
     {
       'tag_name' => tag, 'draft' => false, 'prerelease' => false,
@@ -103,6 +131,10 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def row(id)
     @service.state[:rows].find { |item| item[:id] == id }
+  end
+
+  def legacy_states(key)
+    LEGACY_IDS.map { |id| row(id).fetch(key) }
   end
 
   def reply_repos(tiles = tiles_release, family = family_release)
@@ -121,11 +153,11 @@ class ModelingUpdateServiceTest < Minitest::Test
     @service.check
     assert @service.state[:checking]
     assert_equal 2, @service.requests.length
-    assert_equal %w[face_tiles fillet louvres tubes], @service.state[:rows].map { |r| r[:id] }
+    assert_equal CATALOG_ASSETS.keys, @service.state[:rows].map { |item| item[:id] }
     assert_equal 'X4格柵/百葉系統', row('louvres')[:name]
     reply_repos
     refute @service.state[:checking]
-    assert_equal %w[available available current current], @service.state[:rows].map { |r| r[:phase] }
+    assert_equal %w[available available current current], legacy_states(:phase)
     assert_equal '1.10.2', row('face_tiles')[:version]
     assert_equal '2.3.2', row('fillet')[:version]
     assert_equal '更新說明 <文字>', row('fillet')[:notes]
@@ -291,7 +323,7 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_late_load_and_closed_panel_have_persistent_state
     @inventory.replace('fillet' => loaded('2.3.1'))
-    assert_equal %w[face_tiles fillet louvres tubes], @service.state[:rows].map { |entry| entry[:id] }
+    assert_equal CATALOG_ASSETS.keys, @service.state[:rows].map { |item| item[:id] }
     assert_equal 'unknown', row('louvres')[:presence]
     @service.check
     assert_equal 1, @service.requests.length
@@ -313,7 +345,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     @inventory.replace('fillet' => loaded('2.3.1-beta'), 'other' => loaded('1.0.0'))
     @service.check
     assert_empty @service.requests
-    assert_equal %w[unknown loaded unknown unknown], @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal %w[unknown loaded unknown unknown], legacy_states(:presence)
     assert_equal 'error', row('fillet')[:phase]
   end
 
@@ -367,12 +399,12 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_catalog_one_loaded_three_missing_and_two_repo_checks
     @inventory.replace('face_tiles' => loaded('1.10.2'), 'fillet' => { presence: 'missing' },
                        'louvres' => { presence: 'missing' }, 'tubes' => { presence: 'missing' })
-    assert_equal %w[loaded missing missing missing], @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal %w[loaded missing missing missing], legacy_states(:presence)
     assert_equal 'idle', row('tubes')[:phase]
     assert_nil row('louvres')[:installed]
     no_install_requests('tubes')
     check_repos
-    assert_equal %w[current installable installable installable], @service.state[:rows].map { |entry| entry[:phase] }
+    assert_equal %w[current installable installable installable], legacy_states(:phase)
     assert_equal [:release, :release], @service.requests.map { |request| request[:kind] }
     assert_empty @service.installs
   end
@@ -381,7 +413,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     @inventory['louvres'] = { presence: 'missing' }
     @inventory['tubes'] = { presence: 'missing' }
     check_repos
-    assert_equal %w[available available installable installable], @service.state[:rows].map { |entry| entry[:phase] }
+    assert_equal %w[available available installable installable], legacy_states(:phase)
     refute @service.install('fillet', 'install')
     refute @service.install('tubes', 'update')
     refute @service.install('tubes')
@@ -393,7 +425,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert_match(%r{/studiox4-tubes-v1\.2\.1\.rbz\z}, request[:url])
     @service.reply(request, BYTES)
     assert_equal ['studiox4-tubes-v1.2.1.rbz'], @service.installs.map { |entry| File.basename(entry.first) }
-    assert_equal %w[available available installable installed], @service.state[:rows].map { |entry| entry[:phase] }
+    assert_equal %w[available available installable installed], legacy_states(:phase)
   end
 
   def test_disabled_unloaded_and_unknown_never_gain_actions
@@ -403,8 +435,8 @@ class ModelingUpdateServiceTest < Minitest::Test
     @service.check
     assert_equal 1, @service.requests.length
     @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release))
-    assert_equal %w[installable idle idle idle], @service.state[:rows].map { |entry| entry[:phase] }
-    assert_equal %w[missing disabled unloaded unknown], @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal %w[installable idle idle idle], legacy_states(:phase)
+    assert_equal %w[missing disabled unloaded unknown], legacy_states(:presence)
     assert_equal '2.3.1', row('fillet')[:installed]
     assert_match(/停用/, row('fillet')[:message])
     assert_match(/未載入/, row('louvres')[:message])
@@ -416,7 +448,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_unreadable_and_inconsistent_inventory_is_unknown_and_clears_offers
     check_repos
     @inventory_error = true
-    assert_equal ['unknown'] * 4, @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal ['unknown'] * 10, @service.state[:rows].map { |item| item[:presence] }
     no_install_requests('fillet')
     refute @service.check
     @inventory_error = false
@@ -432,7 +464,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     @inventory = Hash.new { |_, _| { presence: 'missing' } }
     @inventory['face_tiles'] = loaded('1.10.2')
     @inventory['louvres'] = Hash.new { |_, key| key == 'presence' ? 'missing' : nil }
-    assert_equal %w[loaded unknown unknown unknown], @service.state[:rows].map { |entry| entry[:presence] }
+    assert_equal %w[loaded unknown unknown unknown], legacy_states(:presence)
     @service.check
     assert_equal 1, @service.requests.length
     no_install_requests('fillet')
@@ -559,6 +591,119 @@ class ModelingUpdateServiceTest < Minitest::Test
     no_install_requests('fillet')
   end
 
+
+  def test_one_release_lookup_per_channel_and_only_the_selected_first_install_for_each_product
+    @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
+    assert @service.check
+    assert_equal [RENDERER_REPO, TILES_REPO, FAMILY_REPO].map { |repo| "https://api.github.com/repos/#{repo}/releases/latest" },
+                 @service.requests.map { |request| request[:url] }
+    reply_repos(tiles_release, full_family_release)
+    @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release))
+    refute @service.state[:checking]
+    assert_equal CATALOG_ASSETS.keys, @service.state[:rows].map { |item| item[:id] }
+    assert @service.state[:rows].all? { |item| item[:phase] == 'installable' }
+    assert_empty @service.installs
+
+    CATALOG_ASSETS.each do |id, filename|
+      before = @service.requests.length
+      assert @service.install(id, 'install'), id
+      assert_equal before + 1, @service.requests.length
+      request = @service.requests.last
+      assert_equal :asset, request[:kind]
+      assert_equal filename, File.basename(request[:url])
+      @service.reply(request, BYTES)
+      assert_equal filename, File.basename(@service.installs.last.first)
+      assert_equal 'installed', row(id)[:phase]
+    end
+    assert_equal CATALOG_ASSETS.values, @service.installs.map { |entry| File.basename(entry.first) }
+  end
+
+  def test_renderer_release_uses_numeric_components_and_treats_an_omitted_patch_as_zero
+    [
+      ['3.8', 'v3.9', 'available'],
+      ['3.9', 'v3.10', 'available'],
+      ['3.10.0', 'v3.10', 'current'],
+      ['3.10.1', 'v3.10', 'current'],
+      ['3.10', 'v3.10.1', 'available']
+    ].each do |installed, tag, phase|
+      @inventory.replace('renderer' => loaded(installed))
+      assert @service.check, installed
+      @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release(tag)))
+      assert_equal [installed, tag.delete_prefix('v'), phase], row('renderer').values_at(:installed, :version, :phase)
+    end
+    assert @service.requests.all? { |request| request[:url].include?(RENDERER_REPO) }
+  end
+
+  def test_renderer_requires_a_strict_tag_and_its_matching_mac_windows_archive
+    @inventory.replace('renderer' => loaded('3.9'))
+    mismatches = [
+      renderer_release('v03.10'),
+      renderer_release('v3.10-beta.1'),
+      renderer_release('3.10'),
+      renderer_release(assets: [release_asset('StudioX4-OpenAI-Render-3.9-mac-windows.rbz', RENDERER_REPO, 'v3.10')]),
+      renderer_release(assets: [release_asset('StudioX4-OpenAI-Render-3.10-mac.rbz', RENDERER_REPO, 'v3.10')]),
+      renderer_release(assets: [release_asset('StudioX4-OpenAI-Render-3.10-mac-windows.rbz',
+                                              RENDERER_REPO, 'v3.10', digest: nil)]),
+      renderer_release(assets: [release_asset('StudioX4-OpenAI-Render-3.10-mac-windows.rbz',
+                                              FAMILY_REPO, 'v3.10')])
+    ]
+    mismatches.each do |release|
+      assert @service.check
+      @service.reply(repo_request(RENDERER_REPO), JSON.generate(release))
+      assert_equal 'error', row('renderer')[:phase]
+      no_install_requests('renderer')
+    end
+  end
+
+  def test_unavailable_renderer_channel_leaves_family_and_tiles_installable
+    @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
+    @service.check
+    reply_repos(tiles_release, full_family_release)
+    @service.reply(repo_request(RENDERER_REPO), nil, 'GitHub 回應 503，請稍後重新檢查。')
+    refute @service.state[:checking]
+    assert_equal 'error', row('renderer')[:phase]
+    assert_match(/503/, row('renderer')[:message])
+    (CATALOG_ASSETS.keys - ['renderer']).each { |id| assert_equal 'installable', row(id)[:phase] }
+    assert @service.install('slicer', 'install')
+    assert_match(%r{/x4-slicer-v1[.]0[.]1[.]rbz$}, @service.requests.last[:url])
+  end
+
+  def test_family_out_of_range_date_does_not_interrupt_other_channels
+    @inventory['renderer'] = { presence: 'missing' }
+    @service.check
+    invalid_family = family_release(tag_name: "v2026.#{'9' * 25}.1")
+    @service.reply(repo_request(FAMILY_REPO), JSON.generate(invalid_family))
+    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release))
+    @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release))
+
+    refute @service.state[:checking]
+    assert_equal 'error', row('fillet')[:phase]
+    assert_match(/版本標籤無效/, row('fillet')[:message])
+    assert_equal 'available', row('face_tiles')[:phase]
+    assert_equal 'installable', row('renderer')[:phase]
+  end
+
+  def test_renderer_lock_begins_at_native_install_and_persists_until_restart
+    @inventory.replace('renderer' => loaded('3.9'), 'shell' => { presence: 'missing' })
+    @service.check
+    @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release))
+    @service.reply(repo_request(FAMILY_REPO), JSON.generate(full_family_release))
+    refute @service.install_locked?('renderer')
+    assert @service.install('renderer')
+    refute @service.install_locked?('renderer')
+
+    during_install = nil
+    @service.installer = lambda do |_path|
+      during_install = [@service.install_locked?('renderer'), @service.install_locked?('shell')]
+      true
+    end
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal [true, false], during_install
+    assert @service.install_locked?('renderer')
+    assert_equal 'installable', row('shell')[:phase]
+    refute make_service.install_locked?('renderer')
+  end
+
 end
 
 module Sketchup
@@ -596,7 +741,7 @@ end
 
 class ModelingGithubHttpTest < Minitest::Test
   NativeRequest = Sketchup::Http::Request
-  Publisher = StudioX4::ModelingUpdatesV2::GithubHttp
+  Publisher = StudioX4::ExtensionCatalogV3::GithubHttp
   API_URL = 'https://api.github.com/repos/lynchcheng-Assistant01/studiox4-face-tiles/releases/latest'
   ASSET_URL = 'https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.10.2/studiox4-face-tiles-v1.10.2.rbz'
 

@@ -20,7 +20,7 @@ module StudioX4
       ext.description = '在封閉實體上製作 3D 圓角與倒角。可指定稜線，也可選取整個群組或元件。' \
                         '支援帶單位的尺寸輸入、凹邊、部分近似轉角及已選元件實例的個別處理。' \
                         '成功時會驗證封閉性與體積，並在結果上寫入 StudioX4 數位戳印。https://www.studiox4.com'
-      ext.version   = '2.5.0'
+      ext.version   = '2.5.1'
       ext.creator   = 'StudioX4 乘四建築師事務所（www.studiox4.com）'
       ext.copyright = '© 2026 StudioX4 — https://www.studiox4.com'
       Sketchup.register_extension(ext, true)
