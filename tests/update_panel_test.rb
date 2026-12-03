@@ -4,6 +4,10 @@ require 'minitest/mock'
 require_relative '../extensions/tubes/studiox4_tubes/update_service'
 
 module UI
+  def self.start_timer(*_args)
+    # Native menus are covered by update_entry_test.rb.
+  end
+
   class HtmlDialog
     STYLE_DIALOG = :dialog
 
@@ -74,7 +78,7 @@ module StudioX4
     false
   end
 
-  module ExtensionCatalogV3
+  module ExtensionCatalogV4
     class PanelServiceDouble
       attr_reader :checks, :actions, :inventory, :busy
       attr_accessor :check_error, :install_error
@@ -93,6 +97,11 @@ module StudioX4
 
       def state
         @state
+      end
+
+      def install_locked?(id)
+        row = @state[:rows].find { |entry| entry[:id] == id }
+        row && %w[installing installed].include?(row[:phase])
       end
 
       def check
@@ -120,26 +129,28 @@ module StudioX4
   end
 end
 
+require_relative '../extensions/tubes/studiox4_tubes/update_entry'
 require_relative '../extensions/tubes/studiox4_tubes/update_panel'
 
 class UpdatePanelTest < Minitest::Test
-  PANEL = StudioX4::ExtensionCatalogV3::Panel
+  PANEL = StudioX4::ExtensionCatalogV4::Panel
 
   def run
     factory = lambda do |*args, **keys|
       options = keys.empty? ? args.first : keys
-      StudioX4::ExtensionCatalogV3::PanelServiceDouble.new(**options)
+      StudioX4::ExtensionCatalogV4::PanelServiceDouble.new(**options)
     end
-    StudioX4::ExtensionCatalogV3::Inventory.stub(:read, StudioX4.inventory_fixture) do
-      StudioX4::ExtensionCatalogV3::Service.stub(:new, factory) { super }
+    StudioX4::ExtensionCatalogV4::Inventory.stub(:read, StudioX4.inventory_fixture) do
+      StudioX4::ExtensionCatalogV4::Service.stub(:new, factory) { super }
     end
   end
 
   def setup
     PANEL.instance_variables.each { |name| PANEL.remove_instance_variable(name) }
+    StudioX4.remove_instance_variable(:@plugins_actions) if StudioX4.instance_variable_defined?(:@plugins_actions)
   end
 
-  def test_v3_keeps_an_active_v2_installer_visible_and_then_takes_over_the_dialog
+  def test_keeps_an_active_v2_installer_visible_and_then_takes_over_the_dialog
     legacy = StudioX4.const_set(:ModelingUpdatesV2, Module.new)
     legacy_panel = legacy.const_set(:Panel, Module.new)
     dialog = UI::HtmlDialog.new({})
@@ -231,6 +242,7 @@ class UpdatePanelTest < Minitest::Test
     dialog.fire('install_update', 'tubes', :update)
     dialog.fire('install_update', 'tubes', 'replace')
     dialog.fire('install_update', '', 'install')
+    dialog.fire('install_update', 'other_product', 'install')
     assert_empty service.actions
 
     dialog.fire('install_update', 'tubes', 'update')
@@ -240,6 +252,54 @@ class UpdatePanelTest < Minitest::Test
     assert_equal [%w[tubes update], %w[face_tiles install]], service.actions
     assert_includes dialog.message[:panel_error], '無法安裝外掛'
     assert_includes dialog.message[:panel_error], '裝置離線'
+  end
+
+  def test_launch_dispatches_only_the_registered_action_for_a_loaded_product
+    calls = []
+    StudioX4.register_plugin_action('tubes', 'launch', '啟動線轉管') { calls << :tubes }
+    StudioX4.register_plugin_action('face_tiles', 'launch', '啟動面磁磚') { calls << :tiles }
+    dialog = PANEL.show
+    dialog.fire('launch_plugin', 'tubes', 'launch')
+    dialog.fire('update_panel_ready')
+    dialog.fire('launch_plugin', 'tiles', 'launch')
+    dialog.fire('launch_plugin', 'tubes', 'inspect')
+    dialog.fire('launch_plugin', 'tubes', :launch)
+    dialog.fire('launch_plugin', 'face_tiles', 'launch')
+    assert_empty calls
+    assert dialog.visible?
+    rows = dialog.message.fetch(:rows).to_h { |row| [row.fetch(:id), row] }
+    assert_equal [['launch', '啟動線轉管']], rows.fetch('tubes').fetch(:actions)
+    assert_empty rows.fetch('face_tiles').fetch(:actions)
+
+    dialog.fire('launch_plugin', 'tubes', 'launch')
+    refute dialog.visible?
+    assert_equal [:tubes], calls
+    dialog.fire('launch_plugin', 'tubes', 'launch')
+    assert_equal [:tubes], calls
+    assert_empty service.actions
+  end
+
+  def test_stale_launch_is_rejected_during_install_or_if_disabled_or_pending_restart
+    calls = []
+    StudioX4.register_plugin_action('tubes', 'launch', '啟動線轉管') { calls << :tubes }
+    dialog = PANEL.show
+    dialog.fire('update_panel_ready')
+    loaded = { id: 'tubes', presence: 'loaded', phase: 'current' }
+    cases = [
+      [loaded, true],
+      [loaded.merge(presence: 'disabled'), false],
+      [loaded.merge(phase: 'installed'), false]
+    ]
+    cases.each do |row, installing|
+      service.emit(rows: [row], checking: false, installing: installing)
+      dialog.fire('launch_plugin', 'tubes', 'launch')
+      assert dialog.visible?
+    end
+    assert_empty calls
+    assert_empty dialog.message.fetch(:rows).first.fetch(:actions)
+    assert dialog.message[:restart_required]
+    dialog.fire('install_update', 'tubes', 'update')
+    assert_empty service.actions
   end
 
   def test_retries_after_service_error

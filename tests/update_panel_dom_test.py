@@ -36,7 +36,7 @@ class UpdatePanelDomTest(unittest.TestCase):
     def setUpClass(cls):
         raw_html = subprocess.check_output([
             "ruby", "-r", str(PANEL_FILE.with_name("update_service.rb")),
-            "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ExtensionCatalogV3::Panel::HTML)"
+            "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ExtensionCatalogV4::Panel::HTML)"
         ])
         cls.url = "data:text/html;charset=utf-8;base64," + base64.b64encode(raw_html).decode("ascii")
         cls.playwright = sync_playwright().start()
@@ -63,7 +63,8 @@ class UpdatePanelDomTest(unittest.TestCase):
           window.sketchup = {
             update_panel_ready: () => calls.push(['ready']),
             check_updates: () => calls.push(['check']),
-            install_update: (id, intent) => calls.push(['apply', id, intent])
+            install_update: (id, intent) => calls.push(['apply', id, intent]),
+            launch_plugin: (id, action) => calls.push(['launch', id, action])
           };
         """)
         self.page.goto(self.url)
@@ -203,6 +204,44 @@ class UpdatePanelDomTest(unittest.TestCase):
             self.assertEqual(10, self.page.locator('button[data-product][aria-disabled="true"]').count())
             self.render(missing)
         self.assertEqual([["ready"], *[["apply", row["id"], "install"] for row in missing]], self.calls())
+        self.assertFalse(self.errors)
+
+    def test_all_loaded_products_open_their_registered_native_action(self):
+        actions = [
+            ("renderer", "render", "啟動 X4 Renderer"), ("face_tiles", "launch", "面磁磚"),
+            ("fillet", "launch", "圓角倒角"), ("louvres", "launch", "百葉"),
+            ("tubes", "launch", "線轉管"), ("shell", "launch", "建立殼體"),
+            ("slicer", "preview", "預覽肋板"), ("bezier_line", "draw", "繪製曲線"),
+            ("material_replacer", "pick", "選取材質"), ("solid_inspector", "inspect", "檢查實體"),
+        ]
+        loaded = [{"id": id, "presence": "loaded", "phase": "checking", "actions": [[action, label]]}
+                  for id, action, label in actions]
+        loaded[0]["actions"].append(["material_id", "材質 ID"])
+        self.render(list(reversed(loaded)), checking=True)
+        self.assertEqual("renderer", self.page.locator("[data-product-row]").first.get_attribute("data-product-row"))
+        self.assertEqual(2, self.row("renderer").get_by_role("button").count())
+        for id, action, label in actions:
+            self.row(id).get_by_role("button", name=label).click()
+            self.assertEqual(["launch", id, action], self.calls()[-1])
+            self.render(loaded, checking=True)
+        self.row("renderer").get_by_role("button", name="材質 ID").click()
+        self.assertEqual(["launch", "renderer", "material_id"], self.calls()[-1])
+        self.assertFalse(self.errors)
+
+    def test_launch_controls_follow_local_state_even_if_actions_were_reported(self):
+        launch = ["launch", "啟動線轉管"]
+        row = UPDATED | {"actions": [launch]}
+        button = self.row("tubes").get_by_role("button", name=launch[1])
+        self.render([row], installing=True)
+        self.assertEqual("true", button.get_attribute("aria-disabled"))
+        button.dispatch_event("click")
+        self.assertEqual([["ready"]], self.calls())
+        self.render([row | {"phase": "installed"}])
+        self.assertTrue(button.is_hidden())
+        self.render([row | {"presence": "disabled"}])
+        self.assertTrue(button.is_hidden())
+        self.render([row | {"actions": [], "phase": "error"}])
+        self.assertIn("工具列", self.row("tubes").inner_text())
         self.assertFalse(self.errors)
 
     def test_release_text_errors_and_narrow_dark_layout(self):

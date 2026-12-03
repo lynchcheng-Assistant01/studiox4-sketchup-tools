@@ -23,7 +23,7 @@ module StudioX4
                         '可設定方向、面寬、深度、間隔、傾角、起始面和排列對齊。' \
                         '平葉片與傾斜葉片均依面輪廓收邊，遇到開口會自動斷開。' \
                         '產生的群組帶 StudioX4 數位戳印。https://www.studiox4.com'
-      ext.version   = '2.4.1'
+      ext.version   = '2.4.2'
       ext.creator   = 'StudioX4 乘四建築師事務所（www.studiox4.com）'
       ext.copyright = '© 2026 StudioX4 — https://www.studiox4.com'
       Sketchup.register_extension(ext, true)

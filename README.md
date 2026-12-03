@@ -1,34 +1,34 @@
 # StudioX4 SketchUp 建模外掛
 
-StudioX4 外掛目錄在 SketchUp 內列出十款外掛，X4 Renderer 排第一。每列顯示用途、本機版號及正式發行版號，可逐款安裝或更新。
+StudioX4 外掛目錄在 SketchUp 內列出十款外掛，X4 Renderer 排第一。每列顯示用途、本機版號及正式發行版號，可逐款啟動、安裝或更新。
 
 ## 下載與安裝
 
-1. 從三個正式發行頁中選一款，下載它的 `.rbz`。[建模外掛組 v2026.12.3](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.3) · [面磁磚分割 v1.12.1](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.12.1) · [X4 Renderer v3.10](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.10)
+1. 從三個正式發行頁中選一款，下載它的 `.rbz`。[建模外掛組 v2026.12.3.2](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.3.2) · [面磁磚分割 v1.12.2](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.12.2) · [X4 Renderer v3.11](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.11)
 2. 第一次用 SketchUp 的 **擴充功能管理員 → 安裝擴充功能** 安裝下載的 RBZ，儲存模型並重新開啟 SketchUp。
-3. 從 **擴充功能 → StudioX4 → 檢查外掛更新…** 或 **StudioX4 外掛目錄** 工具列圖示開啟目錄。Renderer 面板頂部的 **檢查更新** 也會開啟同一個目錄。
+3. 從 **擴充功能 → StudioX4 → Plugins** 或 **StudioX4 外掛目錄** 工具列圖示開啟目錄。Renderer 面板頂部的 **檢查更新** 也會開啟同一個目錄。
 4. 對想加裝的外掛按 **安裝**。已載入且有新版的外掛會顯示 **立即更新**。看到「已安裝，待重開」後，儲存模型、關閉並重新開啟 SketchUp。
 
-手上已有舊版更新中心時，可先更新其中一款並重開 SketchUp。已停用的外掛會保留停用設定，可從擴充功能管理員啟用。
+舊更新頁若出現 GitHub 403，可先使用擴充功能管理員安裝任一新版 RBZ 並重開 SketchUp。已停用的外掛會保留停用設定，可從擴充功能管理員啟用。
 
 | 外掛 | 本批版號 | 適用工作 |
 | --- | --- | --- |
-| X4 Renderer | 3.10 | 生成渲染圖與預覽材質 ID。 |
-| 面磁磚分割 | 1.12.1 | 為地板、牆面與天花放樣，生成整磚、裁切磚與轉角收邊。 |
-| 圓角倒角 | 2.5.1 | 為實體的全部或部分稜線製作圓角、倒角。 |
-| 格柵／百葉 | 2.4.1 | 依面的邊界和開口，生成指定方向、寬深與傾角的葉片。 |
-| 線轉管 | 1.4.1 | 將選取的路徑轉成指定截面的管件，處理轉角與分岔。 |
-| X4 Shell | 1.0.1 | 預覽曲面加厚並建立獨立實體。 |
-| X4 Slicer | 1.0.1 | 預覽肋板組裝並匯出排料或分件 DXF。 |
-| X4 Bezier Line | 1.0.1 | 繪製 Bézier 曲線和編輯控制點。 |
-| X4 Material Replacer | 1.0.1 | 替換模型材質並調整貼圖投影。 |
-| X4 Solid Inspector | 1.0.1 | 檢查群組或元件的實體拓樸、定位問題並修補缺面。 |
+| X4 Renderer | 3.11 | 生成渲染圖與預覽材質 ID。 |
+| 面磁磚分割 | 1.12.2 | 為地板、牆面與天花放樣，生成整磚、裁切磚與轉角收邊。 |
+| 圓角倒角 | 2.5.2 | 為實體的全部或部分稜線製作圓角、倒角。 |
+| 格柵／百葉 | 2.4.2 | 依面的邊界和開口，生成指定方向、寬深與傾角的葉片。 |
+| 線轉管 | 1.4.2 | 將選取的路徑轉成指定截面的管件，處理轉角與分岔。 |
+| X4 Shell | 1.0.2 | 預覽曲面加厚並建立獨立實體。 |
+| X4 Slicer | 1.0.2 | 預覽肋板組裝並匯出排料或分件 DXF。 |
+| X4 Bezier Line | 1.0.2 | 繪製 Bézier 曲線和編輯控制點。 |
+| X4 Material Replacer | 1.0.2 | 替換模型材質並調整貼圖投影。 |
+| X4 Solid Inspector | 1.0.2 | 檢查群組或元件的實體拓樸、定位問題並修補缺面。 |
 
-面磁磚、圓角、百葉和線轉管的啟動指令在 **StudioX4**。Renderer 使用 **StudioX4 Render**，其餘五款以外掛名稱在 **擴充功能** 選單顯示。各項指令都有可加入自訂工具列的圖示。
+已安裝的工具可直接從 **擴充功能 → StudioX4 → Plugins** 啟動。十款外掛的指令也可加入自訂工具列。
 
 ## 驗證範圍
 
-在 macOS 的 SketchUp 2026.1.257 實測目錄、安裝、更新及重開後載入。Windows 以 Wine 的 Windows x64 Ruby 搭配 SketchUp API 模擬驗證，涵蓋載入、註冊與安裝流程。Windows 桌面版 SketchUp 的原生視窗與操作尚未實機驗證。[工具列、發行管道及建置方式](docs/unified-catalog.md)
+本批以 macOS 的 SketchUp 2027.0.300 驗證目錄、安裝、更新及重開後載入。前版曾以 Wine 的 Windows x64 Ruby 模擬載入、註冊與安裝。Windows 桌面版 SketchUp 的原生視窗與操作尚未實機驗證。[工具列、發行管道及建置方式](docs/unified-catalog.md)
 
 ## 歷史紀錄
 

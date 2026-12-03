@@ -135,10 +135,35 @@ class UpdateEntryTest < Minitest::Test
   end
 
   def stub_catalog_panel
-    load SERVICE_SOURCE
+    catalog = StudioX4.const_set(:ExtensionCatalogV4, Module.new)
     panel = Module.new
     panel.define_singleton_method(:show) { :catalog_open }
-    StudioX4::ExtensionCatalogV3.const_set(:Panel, panel)
+    catalog.const_set(:Panel, panel)
+  end
+
+  def install_v3_provider
+    StudioX4.module_eval do
+      def self.register_modeling_update_provider(revision, &open_panel)
+        return if @modeling_update_revision && revision <= @modeling_update_revision
+
+        @modeling_update_revision = revision
+        @open_modeling_update_panel = open_panel
+      end unless respond_to?(:register_modeling_update_provider)
+
+      def self.register_extension_catalog
+        return if @extension_catalog_scheduled
+
+        register_modeling_update_provider(3) { raise 'V3 presenter was selected' }
+        @extension_catalog_scheduled = true
+        UI.start_timer(0, false) do
+          command = @extension_catalog_command = UI::Command.new('檢查外掛更新…') { open_extension_catalog }
+          @modeling_update_menu_item ||= menu.add_item(command)
+          @extension_catalog_toolbar = UI::Toolbar.new('StudioX4 外掛目錄')
+          @extension_catalog_toolbar.add_item(command)
+        end
+      end
+    end
+    StudioX4.register_extension_catalog
   end
 
   def drain_timers
@@ -160,7 +185,7 @@ class UpdateEntryTest < Minitest::Test
     assert @toolbars.first.visible
     command = @items.first.first
     assert_same command, @toolbars.first.items.first
-    assert_equal '檢查外掛更新…', command.menu_text
+    assert_equal 'Plugins', command.menu_text
     assert File.file?(command.small_icon)
     assert File.file?(command.large_icon)
 
@@ -171,23 +196,34 @@ class UpdateEntryTest < Minitest::Test
     assert_empty @errors
   end
 
-  def test_v2_already_registered_keeps_one_menu_that_selects_the_v3_presenter
+  def test_old_entry_already_visible_can_open_the_plugins_page
     install_legacy_provider
     drain_timers
     original_item = @items.first
     load SOURCE
     load SOURCE
     drain_timers
-    assert_equal 1, @items.size
+    assert_equal 2, @items.size
     assert_same original_item, @items.first
+    assert_equal 'Plugins', @items.last.first.menu_text
     assert_equal 1, @toolbars.size
     assert_equal ['StudioX4'], @submenus
     stub_catalog_panel
     assert_equal :catalog_open, @items.first.last.call
-    assert_equal :catalog_open, @toolbars.first.items.first.call
+    assert_equal :catalog_open, @items.last.first.call
   end
 
-  def test_v2_loaded_after_v3_does_not_replace_the_command
+  def test_v2_starting_before_plugins_does_not_add_its_deferred_menu
+    install_legacy_provider
+    load SOURCE
+    drain_timers
+    assert_equal ['Plugins'], @items.map { |command, _block| command.is_a?(String) ? command : command.menu_text }
+    assert_equal 1, @toolbars.size
+    stub_catalog_panel
+    assert_equal :catalog_open, @items.first.first.call
+  end
+
+  def test_v2_loaded_after_plugins_does_not_replace_the_command
     @toolbar_history = TB_HIDDEN
     load SOURCE
     install_legacy_provider
@@ -199,6 +235,69 @@ class UpdateEntryTest < Minitest::Test
     assert_same command, @toolbars.first.items.first
     stub_catalog_panel
     assert_equal :catalog_open, command.call
+  end
+
+  def assert_one_plugins_menu_and_toolbar
+    drain_timers
+    assert_equal ['Plugins'], @items.map { |command, _block| command.menu_text }
+    assert_equal 1, @toolbars.size
+    assert_same @items.first.first, @toolbars.first.items.first
+    stub_catalog_panel
+    assert_equal :catalog_open, @items.first.first.call
+  end
+
+  def test_v3_starting_before_plugins_shares_one_menu_and_toolbar
+    install_v3_provider
+    10.times { load SOURCE }
+    assert_one_plugins_menu_and_toolbar
+  end
+
+  def test_v3_starting_after_plugins_shares_one_menu_and_toolbar
+    load SOURCE
+    install_v3_provider
+    9.times { load SOURCE }
+    assert_one_plugins_menu_and_toolbar
+  end
+
+  def test_reuses_a_live_v3_toolbar_without_renaming_its_existing_menu_item
+    install_v3_provider
+    StudioX4.define_singleton_method(:menu) { UI.menu('Extensions').add_submenu('StudioX4') }
+    drain_timers
+    first = @items.first.first
+    load SOURCE
+    drain_timers
+    assert_equal ['檢查外掛更新…', 'Plugins'], @items.map { |command, _block| command.is_a?(String) ? command : command.menu_text }
+    assert_equal 1, @toolbars.size
+    assert_same first, @toolbars.first.items.first
+    stub_catalog_panel
+    assert_equal :catalog_open, first.call
+    assert_equal :catalog_open, @items.last.first.call
+  end
+
+  def test_registry_keeps_each_products_labels_and_native_proc
+    load SOURCE
+    results = []
+    action = -> { results << 'renderer' }
+    assert_same action, StudioX4.register_plugin_action('renderer', 'render', '開啟 Renderer', &action)
+    assert_same action, StudioX4.plugin_action('renderer', 'render')
+    assert_nil StudioX4.plugin_action('slicer', 'render')
+    assert_nil StudioX4.register_plugin_action('unknown', 'render', 'label', &action)
+    assert_nil StudioX4.register_plugin_action('renderer', '../open', 'label', &action)
+    assert_nil StudioX4.register_plugin_action('renderer', 'nothing', 'label')
+    assert_equal [['render', '開啟 Renderer']], StudioX4.plugin_actions_for('renderer')
+    assert_empty StudioX4.plugin_actions_for('unknown')
+    StudioX4.plugin_action('renderer', 'render').call
+    assert_equal ['renderer'], results
+    assert_empty @requires
+  end
+
+  def test_every_catalog_product_can_register_a_launch_action
+    load SOURCE
+    CATALOG_EXTENSIONS.each do |id, (_loader, _version, name)|
+      action = -> { id }
+      assert_same action, StudioX4.register_plugin_action(id, 'open', name, &action)
+      assert_equal id, StudioX4.plugin_action(id, 'open').call
+    end
   end
 
   def test_catalog_uses_another_loaded_bundle_if_the_first_is_removed
@@ -263,7 +362,7 @@ class UpdateEntryTest < Minitest::Test
     with_inventory(installed) do |plugins|
       FileUtils.mkdir_p(File.join(plugins,'studiox4_face_tiles'))
       File.write(File.join(plugins,'studiox4_face_tiles','main.rb'),'')
-      state = StudioX4::ExtensionCatalogV3::Inventory.read
+      state = StudioX4::ExtensionCatalogV4::Inventory.read
       assert_equal({presence:'loaded',version:'1.3.0'}, state.fetch('tubes'))
       assert_equal({presence:'disabled',version:'2.3.0'}, state.fetch('louvres'))
       assert_equal 'unloaded', state.fetch('face_tiles')[:presence]
@@ -275,7 +374,7 @@ class UpdateEntryTest < Minitest::Test
     load SOURCE
     with_inventory([]) do |plugins|
       Dir.mkdir(File.join(plugins,'studiox4_fillet'))
-      assert_equal 'missing', StudioX4::ExtensionCatalogV3::Inventory.read.fetch('fillet')[:presence]
+      assert_equal 'missing', StudioX4::ExtensionCatalogV4::Inventory.read.fetch('fillet')[:presence]
     end
   end
 
@@ -283,10 +382,10 @@ class UpdateEntryTest < Minitest::Test
     load SOURCE
     with_inventory([]) do |plugins|
       Sketchup.define_singleton_method(:find_support_file) { |_| File.join(plugins, 'unavailable') }
-      assert StudioX4::ExtensionCatalogV3::Inventory.read.values.all? { |x| x[:presence] == 'unknown' }
+      assert StudioX4::ExtensionCatalogV4::Inventory.read.values.all? { |x| x[:presence] == 'unknown' }
       Sketchup.define_singleton_method(:find_support_file) { |_| plugins }
       Sketchup.define_singleton_method(:extensions) { raise 'unavailable' }
-      assert StudioX4::ExtensionCatalogV3::Inventory.read.values.all? { |x| x[:presence] == 'unknown' }
+      assert StudioX4::ExtensionCatalogV4::Inventory.read.values.all? { |x| x[:presence] == 'unknown' }
     end
   end
 
@@ -294,7 +393,7 @@ class UpdateEntryTest < Minitest::Test
     load SOURCE
     with_inventory([Extension.new('X4圓角倒角系統','2.4.0',nil,false,true)]) do |plugins|
       File.write(File.join(plugins,'studiox4_tubes.rb'),'')
-      state=StudioX4::ExtensionCatalogV3::Inventory.read
+      state=StudioX4::ExtensionCatalogV4::Inventory.read
       assert_equal({presence:'unloaded',version:'2.4.0'},state.fetch('fillet'))
       assert_equal({presence:'unloaded',version:nil},state.fetch('tubes'))
       assert_equal 'missing',state.fetch('louvres')[:presence]
@@ -312,7 +411,7 @@ class UpdateEntryTest < Minitest::Test
         end
       end
       with_inventory(entries) do
-        state = StudioX4::ExtensionCatalogV3::Inventory.read
+        state = StudioX4::ExtensionCatalogV4::Inventory.read
         assert_equal CATALOG_EXTENSIONS.keys, state.keys
         assert_equal CATALOG_EXTENSIONS.transform_values { |_loader, version, _name| { presence: 'loaded', version: version } },
                      state
@@ -331,7 +430,7 @@ class UpdateEntryTest < Minitest::Test
       File.write(File.join(plugins, 'X4_SHELL.RBS'), '')
       FileUtils.mkdir_p(File.join(plugins, 'x4_bezier_line'))
       File.write(File.join(plugins, 'x4_bezier_line', 'main.rb'), '')
-      state = StudioX4::ExtensionCatalogV3::Inventory.read
+      state = StudioX4::ExtensionCatalogV4::Inventory.read
       assert_equal({ presence: 'disabled', version: '3.9' }, state.fetch('renderer'))
       assert_equal({ presence: 'unknown', version: nil }, state.fetch('slicer'))
       assert_equal({ presence: 'unloaded', version: nil }, state.fetch('shell'))
@@ -399,6 +498,25 @@ class UpdateEntryTest < Minitest::Test
     end
   end
 
+  def test_current_and_legacy_native_guards_honor_the_current_panel_install_lock
+    load SOURCE
+    stub_catalog_panel
+    StudioX4::ExtensionCatalogV4::Panel.define_singleton_method(:install_locked?) { |id| id == 'shell' }
+    assert StudioX4.plugins_install_locked?('shell')
+    assert StudioX4.catalog_install_locked?('shell')
+    refute StudioX4.plugins_install_locked?('slicer')
+    outcomes = []
+    StudioX4.with_plugins_modeling_command('shell') { outcomes << :should_not_run }
+    StudioX4.with_catalog_modeling_command('shell') { outcomes << :should_not_run }
+    assert_empty outcomes
+    StudioX4.with_plugins_modeling_command('slicer') do
+      assert StudioX4.modeling_update_busy?
+      outcomes << :slicer
+    end
+    assert_equal [:slicer], outcomes
+    refute StudioX4.modeling_update_busy?
+  end
+
   def test_newer_registry_and_verified_loaders_wait_for_reload
     load SOURCE
     @tools << ['X4線轉管系統', '1.3.0']
@@ -418,14 +536,14 @@ class UpdateEntryTest < Minitest::Test
       File.write(File.join(plugins, 'studiox4_openai_render.rb'), "extension.version = '3.10'\n")
       File.write(File.join(plugins, 'x4_slicer.rb'), "extension.version = '1.2.0'\n")
 
-      state = StudioX4::ExtensionCatalogV3::Inventory.read
+      state = StudioX4::ExtensionCatalogV4::Inventory.read
       assert_equal({ presence: 'unloaded', version: '1.3.1' }, state.fetch('tubes'))
       assert_equal({ presence: 'unloaded', version: '1.0.2' }, state.fetch('bezier_line'))
       assert_equal({ presence: 'unloaded', version: '3.10' }, state.fetch('renderer'))
       assert_equal 'disabled', state.fetch('slicer')[:presence]
 
       entries.first.version = '1.2.0'
-      state = StudioX4::ExtensionCatalogV3::Inventory.read
+      state = StudioX4::ExtensionCatalogV4::Inventory.read
       assert_equal({ presence: 'loaded', version: '1.3.0' }, state.fetch('tubes'))
     end
   end
@@ -436,7 +554,7 @@ class UpdateEntryTest < Minitest::Test
     with_inventory([installed]) do |plugins|
       loader = File.join(plugins, 'x4_shell.rb')
       File.write(loader, "extension.version = '1.0.0'\n")
-      catalog = StudioX4::ExtensionCatalogV3
+      catalog = StudioX4::ExtensionCatalogV4
       service = catalog::Service.new(inventory: catalog::Inventory.method(:read),
                                      busy: -> { false }, publish: -> {})
       requests = []
@@ -447,19 +565,25 @@ class UpdateEntryTest < Minitest::Test
       Sketchup.define_singleton_method(:install_from_archive) { |path, _permission| native_writes << path; true }
       bytes = 'archive fixture'.b
       repository = 'lynchcheng-Assistant01/studiox4-sketchup-tools'
-      release = JSON.generate(
-        'tag_name' => 'v2026.12.3', 'draft' => false, 'prerelease' => false,
-        'assets' => [{
+      catalog_index = JSON.generate('schema' => 1, 'releases' => {
+        'lynchcheng-Assistant01/studiox4-face-tiles' => {
+          'tag_name' => 'v1.12.1', 'draft' => false, 'prerelease' => false, 'assets' => []
+        },
+        'lynchcheng-Assistant01/studiox4-render-downloads' => {
+          'tag_name' => 'v3.10', 'draft' => false, 'prerelease' => false, 'assets' => []
+        },
+        repository => { 'tag_name' => 'v2026.12.3', 'draft' => false, 'prerelease' => false, 'assets' => [{
           'name' => 'x4-shell-v1.0.1.rbz', 'state' => 'uploaded', 'size' => bytes.bytesize,
           'browser_download_url' => "https://github.com/#{repository}/releases/download/v2026.12.3/x4-shell-v1.0.1.rbz",
           'digest' => "sha256:#{Digest::SHA256.hexdigest(bytes)}"
-        }]
-      )
+        }] }
+      })
 
       assert service.check
-      requests.dup.each do |url, _kind, callback|
-        callback.call(url.include?(repository) ? release : '{}', nil)
-      end
+      assert_equal 1, requests.length
+      _url, kind, complete = requests.first
+      assert_equal :catalog, kind
+      complete.call(catalog_index, nil)
       assert service.install('shell', 'update')
       _url, kind, complete = requests.last
       assert_equal :asset, kind

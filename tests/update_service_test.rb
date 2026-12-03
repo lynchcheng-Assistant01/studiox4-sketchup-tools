@@ -10,25 +10,27 @@ module UI
 end
 
 class ModelingUpdateServiceTest < Minitest::Test
-  Service = StudioX4::ExtensionCatalogV3::Service
+  Service = StudioX4::ExtensionCatalogV4::Service
   OWNER = 'lynchcheng-Assistant01'
+  CATALOG_URL = "https://raw.githubusercontent.com/#{OWNER}/studiox4-sketchup-tools/main/catalog/releases.json"
   TILES_REPO = "#{OWNER}/studiox4-face-tiles"
   FAMILY_REPO = "#{OWNER}/studiox4-sketchup-tools"
-  FAMILY_TAG = 'v2026.12.1.2'
+  FAMILY_TAG = 'v2026.12.3.2'
   RENDERER_REPO = "#{OWNER}/studiox4-render-downloads"
   LEGACY_IDS = %w[face_tiles fillet louvres tubes].freeze
   CATALOG_ASSETS = {
-    'renderer' => 'StudioX4-OpenAI-Render-3.10-mac-windows.rbz',
-    'face_tiles' => 'studiox4-face-tiles-v1.10.2.rbz',
-    'fillet' => 'studiox4-fillet-v2.3.2.rbz',
-    'louvres' => 'studiox4-louvres-v2.2.0.rbz',
-    'tubes' => 'studiox4-tubes-v1.2.1.rbz',
-    'shell' => 'x4-shell-v1.0.1.rbz',
-    'slicer' => 'x4-slicer-v1.0.1.rbz',
-    'bezier_line' => 'x4-bezier-line-v1.0.1.rbz',
-    'material_replacer' => 'x4-material-replacer-v1.0.1.rbz',
-    'solid_inspector' => 'x4-solid-inspector-v1.0.1.rbz'
+    'renderer' => 'StudioX4-OpenAI-Render-3.11-mac-windows.rbz',
+    'face_tiles' => 'studiox4-face-tiles-v1.12.2.rbz',
+    'fillet' => 'studiox4-fillet-v2.5.2.rbz',
+    'louvres' => 'studiox4-louvres-v2.4.2.rbz',
+    'tubes' => 'studiox4-tubes-v1.4.2.rbz',
+    'shell' => 'x4-shell-v1.0.2.rbz',
+    'slicer' => 'x4-slicer-v1.0.2.rbz',
+    'bezier_line' => 'x4-bezier-line-v1.0.2.rbz',
+    'material_replacer' => 'x4-material-replacer-v1.0.2.rbz',
+    'solid_inspector' => 'x4-solid-inspector-v1.0.2.rbz'
   }.freeze
+  CATALOG_VERSIONS = %w[3.11 1.12.2 2.5.2 2.4.2 1.4.2 1.0.2 1.0.2 1.0.2 1.0.2 1.0.2].freeze
   BYTES = 'verified binary update'.b.freeze
 
   class Fixture < Service
@@ -114,8 +116,8 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def full_family_release
-    new_assets = CATALOG_ASSETS.values.grep(/^x4-/).map { |filename| release_asset(filename, FAMILY_REPO, FAMILY_TAG) }
-    family_release(assets: family_release['assets'] + new_assets)
+    filenames = CATALOG_ASSETS.reject { |id, _| %w[renderer face_tiles].include?(id) }.values
+    family_release(assets: filenames.map { |filename| release_asset(filename, FAMILY_REPO, FAMILY_TAG) })
   end
 
   def release(tag, assets, **changes)
@@ -125,8 +127,16 @@ class ModelingUpdateServiceTest < Minitest::Test
     }.merge(changes.transform_keys(&:to_s))
   end
 
-  def repo_request(repo)
-    @service.requests.reverse.find { |req| req[:url] == "https://api.github.com/repos/#{repo}/releases/latest" }
+  def catalog_request
+    @service.requests.reverse.find { |request| request[:url] == CATALOG_URL }
+  end
+
+  def catalog(tiles = tiles_release, family = family_release, renderer: renderer_release)
+    { 'schema' => 1, 'releases' => { TILES_REPO => tiles, FAMILY_REPO => family, RENDERER_REPO => renderer } }
+  end
+
+  def reply_catalog(tiles = tiles_release, family = family_release, renderer: renderer_release)
+    @service.reply(catalog_request, JSON.generate(catalog(tiles, family, renderer: renderer)))
   end
 
   def row(id)
@@ -137,25 +147,20 @@ class ModelingUpdateServiceTest < Minitest::Test
     LEGACY_IDS.map { |id| row(id).fetch(key) }
   end
 
-  def reply_repos(tiles = tiles_release, family = family_release)
-    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles)) if repo_request(TILES_REPO)
-    @service.reply(repo_request(FAMILY_REPO), JSON.generate(family)) if repo_request(FAMILY_REPO)
-  end
-
-  def check_repos
+  def check_catalog
     @service.check
-    reply_repos
+    reply_catalog
   end
 
-  def test_two_repo_requests_with_individual_numeric_versions
+  def test_catalog_reports_individual_numeric_versions
     assert_equal 'idle', row('face_tiles')[:phase]
     @service.check
     @service.check
     assert @service.state[:checking]
-    assert_equal 2, @service.requests.length
+    assert_equal 1, @service.requests.length
     assert_equal CATALOG_ASSETS.keys, @service.state[:rows].map { |item| item[:id] }
     assert_equal 'X4格柵/百葉系統', row('louvres')[:name]
-    reply_repos
+    reply_catalog
     refute @service.state[:checking]
     assert_equal %w[available available current current], legacy_states(:phase)
     assert_equal '1.10.2', row('face_tiles')[:version]
@@ -164,12 +169,12 @@ class ModelingUpdateServiceTest < Minitest::Test
     @service.install('louvres')
     @service.install('tubes')
     @service.install('unknown')
-    assert_equal 2, @service.requests.length
+    assert_equal 1, @service.requests.length
   end
 
   def test_valid_latest_family_tag_and_missing_asset_are_handled_per_row
     @service.check
-    reply_repos(tiles_release, family_release(assets: family_release['assets'].first(1)))
+    reply_catalog(tiles_release, family_release(assets: family_release['assets'].first(1)))
     assert_equal 'available', row('fillet')[:phase]
     assert_equal 'error', row('louvres')[:phase]
     assert_equal 'error', row('tubes')[:phase]
@@ -181,7 +186,7 @@ class ModelingUpdateServiceTest < Minitest::Test
       tiles_release('v1.10.2-alpha.1'), tiles_release('1.10.2'), tiles_release('v01.10.2')
     ].each do |release|
       @service.check
-      reply_repos(release, family_release(tag_name: 'v2026.12.1-beta'))
+      reply_catalog(release, family_release(tag_name: 'v2026.12.1-beta'))
       assert_equal 'error', row('face_tiles')[:phase]
       assert_equal 'error', row('fillet')[:phase]
       refute @service.state[:checking]
@@ -192,6 +197,10 @@ class ModelingUpdateServiceTest < Minitest::Test
     bad_assets = [
       asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, name: 'StudioX4-Fillet-v2.3.2.rbz'),
       asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, browser_download_url: 'https://example.test/file.rbz'),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, browser_download_url:
+            "https://github.com:8443/#{FAMILY_REPO}/releases/download/#{FAMILY_TAG}/studiox4-fillet-v2.3.2.rbz"),
+      asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, browser_download_url:
+            "https://github.com/#{FAMILY_REPO}/releases/download/v2026.12.2/studiox4-fillet-v2.3.2.rbz"),
       asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, state: 'new'),
       asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, digest: nil),
       asset('fillet', '2.3.2', FAMILY_REPO, FAMILY_TAG, digest: "sha512:#{'a' * 64}"),
@@ -201,7 +210,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     ]
     bad_assets.each do |bad|
       @service.check
-      reply_repos(tiles_release, family_release(assets: [bad, family_release['assets'].last]))
+      reply_catalog(tiles_release, family_release(assets: [bad, family_release['assets'].last]))
       assert_equal 'error', row('fillet')[:phase]
       assert_equal 'current', row('tubes')[:phase]
     end
@@ -212,31 +221,55 @@ class ModelingUpdateServiceTest < Minitest::Test
     shared = family_release['assets'].first
     family = family_release(assets: [shared, shared.dup])
     tiles = tiles_release(assets: [asset('face_tiles', '1.10.3', TILES_REPO, 'v1.10.2')])
-    reply_repos(tiles, family)
+    reply_catalog(tiles, family)
     assert_equal 'error', row('face_tiles')[:phase]
     assert_equal 'error', row('fillet')[:phase]
   end
 
-  def test_status_recovers_after_error_and_discards_duplicate_callbacks
-    @service.check
-    first_tiles = repo_request(TILES_REPO)
-    first_family = repo_request(FAMILY_REPO)
-    @service.reply(first_tiles, nil, '連線逾時')
-    assert @service.state[:checking]
-    @service.reply(first_family, '{bad json')
+  def test_catalog_outage_preserves_inventory_and_stale_offers_cannot_be_used
+    check_catalog
+    assert_equal 'available', row('face_tiles')[:phase]
+    assert @service.check
+    failed = catalog_request
+    @service.reply(failed, nil, 'GitHub 回應 429，請稍後重新檢查。')
     refute @service.state[:checking]
-    assert_equal 'error', row('fillet')[:phase]
-    assert_equal 'error', row('face_tiles')[:phase]
-    @service.check
-    @service.reply(first_tiles, JSON.generate(tiles_release))
-    @service.reply(first_family, JSON.generate(family_release))
+    assert_equal %w[loaded 2.3.1 error], row('fillet').values_at(:presence, :installed, :phase)
+    assert_equal %w[loaded 1.9.99 error], row('face_tiles').values_at(:presence, :installed, :phase)
+    assert_match(/429/, row('fillet')[:message])
+    no_install_requests('face_tiles')
+    assert_equal [CATALOG_URL, CATALOG_URL], @service.requests.map { |request| request[:url] }
+
+    assert @service.check
+    @service.reply(failed, JSON.generate(catalog))
     assert_equal 'checking', row('fillet')[:phase]
-    reply_repos
+    reply_catalog
     assert_equal 'available', row('face_tiles')[:phase]
   end
 
+  def test_catalog_rejects_malformed_ambiguous_and_partial_indexes
+    partial = catalog
+    partial['releases'].delete(RENDERER_REPO)
+    wrong_repo = catalog
+    wrong_repo['releases']['someone-else/studiox4-render-downloads'] = wrong_repo['releases'].delete(RENDERER_REPO)
+    duplicate_schema_key = JSON.generate(catalog).sub('"schema":1', '"schema":2,"schema":1')
+    duplicate_digest = JSON.generate(catalog).sub('"digest":"sha256:', '"digest":"invalid","digest":"sha256:')
+    wrong_shapes = [partial, wrong_repo, catalog.merge('schema' => 1.0), catalog.merge('schema' => '1'),
+                    catalog.merge('schema' => 2), catalog.merge('releases' => []), catalog.merge('extra' => nil)]
+    invalid = ['{bad json', 'null', '[]', duplicate_schema_key, duplicate_digest] +
+              wrong_shapes.map { |item| JSON.generate(item) }
+    invalid.each do |body|
+      assert @service.check
+      @service.reply(catalog_request, body)
+      assert_equal %w[error error error error], legacy_states(:phase)
+      refute @service.state[:checking]
+      no_install_requests('fillet')
+    end
+    check_catalog
+    assert_equal %w[available available current current], legacy_states(:phase)
+  end
+
   def test_continue_other_tools_after_retaining_restart_status
-    check_repos
+    check_catalog
     @service.install(:fillet)
     pending = @service.requests.last
     assert_equal :asset, pending[:kind]
@@ -245,7 +278,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     @service.install(:fillet)
     @service.install(:face_tiles)
     @service.check
-    assert_equal 3, @service.requests.length
+    assert_equal 2, @service.requests.length
     2.times { @service.reply(pending, BYTES) }
     assert_equal 1, @service.installs.length
     assert_equal BYTES, @service.installs.first.last
@@ -254,7 +287,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert_equal 'installed', row('fillet')[:phase]
     refute @service.state[:installing]
     @service.check
-    reply_repos
+    reply_catalog
     assert_equal 'installed', row('fillet')[:phase]
     assert_equal 'available', row('face_tiles')[:phase]
     @service.install('face_tiles')
@@ -265,7 +298,7 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_download_verifies_length_and_hash_before_creating_file
     [BYTES[1..-1], ('z' * BYTES.bytesize).b].each do |corrupt|
-      check_repos
+      check_catalog
       @service.install('fillet')
       @service.reply(@service.requests.last, corrupt)
       assert_equal 'error', row('fillet')[:phase]
@@ -276,10 +309,10 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_defers_when_busy_before_download_during_download_and_at_install_notification
-    check_repos
+    check_catalog
     @busy = true
     @service.install('fillet')
-    assert_equal 2, @service.requests.length
+    assert_equal 1, @service.requests.length
     assert_equal 'available', row('fillet')[:phase]
 
     @busy = false
@@ -299,7 +332,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_external_version_change_blocks_downgrade_during_download
-    check_repos
+    check_catalog
     @service.install('fillet')
     @inventory['fillet'] = loaded('2.10.0')
     @service.reply(@service.requests.last, BYTES)
@@ -311,7 +344,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_declined_and_plain_exception_from_installer_clean_up
     [->(_path) { false }, ->(_path) { raise Exception, 'archive failure' },
      ->(_path) { raise Interrupt }].each do |installer|
-      check_repos
+      check_catalog
       @service.installer = installer
       @service.install('fillet')
       @service.reply(@service.requests.last, BYTES)
@@ -329,15 +362,12 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert_equal 1, @service.requests.length
     @inventory['louvres'] = loaded('2.1.0')
     assert_equal 'checking', row('louvres')[:phase]
+    @inventory['face_tiles'] = loaded('1.10.0')
+    assert_equal 'checking', row('face_tiles')[:phase]
     @on_publish = -> { raise 'dialog is closed' }
-    @service.reply(repo_request(FAMILY_REPO), JSON.generate(family_release))
+    reply_catalog
     assert_equal 'available', row('fillet')[:phase]
     assert_equal 'available', row('louvres')[:phase]
-    @inventory['face_tiles'] = loaded('1.10.0')
-    assert_equal 'idle', row('face_tiles')[:phase]
-    @on_publish = nil
-    @service.check
-    reply_repos
     assert_equal 'available', row('face_tiles')[:phase]
   end
 
@@ -350,7 +380,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_state_snapshots_and_same_revision_reload
-    check_repos
+    check_catalog
     snap = @service.state
     snap[:rows].first[:phase].replace('fake')
     snap[:rows].first[:id].replace('fake')
@@ -360,7 +390,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert_equal previous, Service.instance_method(:check)
   end
   def test_reentrant_notification_during_busy_does_not_republish
-    check_repos
+    check_catalog
     @busy = true
     count = 0
     @on_publish = lambda do
@@ -374,7 +404,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_download_with_malformed_live_version_fails_closed
-    check_repos
+    check_catalog
     @service.install('fillet')
     impostor = Object.new
     def impostor.to_s
@@ -388,37 +418,73 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_non_utf8_metadata_does_not_leave_rows_stuck
     @service.check
-    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release).b.sub('1.10.2', "\xFF".b))
-    @service.reply(repo_request(FAMILY_REPO), JSON.generate(family_release))
+    @service.reply(catalog_request, JSON.generate(catalog).b.sub('1.10.2', "\xFF".b))
     assert_equal 'error', row('face_tiles')[:phase]
-    assert_equal 'available', row('fillet')[:phase]
+    assert_equal 'error', row('fillet')[:phase]
     refute @service.state[:checking]
   end
 
+  def test_unpaired_surrogate_in_release_fields_finishes_check_and_allows_retry
+    @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
+    metadata = catalog(tiles_release, full_family_release)
+    family = metadata.fetch('releases').fetch(FAMILY_REPO)
+    fillet = family.fetch('assets').find { |asset| asset['name'] == CATALOG_ASSETS.fetch('fillet') }
+    cases = {
+      'tag_name' => [family, CATALOG_ASSETS.keys - %w[renderer face_tiles]],
+      'name' => [fillet, ['fillet']],
+      'digest' => [fillet, ['fillet']]
+    }
+    cases.each do |field, (record, affected)|
+      original = record.fetch(field)
+      record[field] = 'surrogate_placeholder'
+      body = JSON.generate(metadata).sub('surrogate_placeholder') { '\uDC00' }
+      record[field] = original
+      begin
+        JSON.parse(body)
+      rescue JSON::ParserError
+        # Strict JSON parsers may reject the whole document during decoding.
+        affected = CATALOG_ASSETS.keys
+      end
 
-  def test_catalog_one_loaded_three_missing_and_two_repo_checks
+      assert @service.check
+      @service.reply(catalog_request, body)
+      refute @published.last[:checking], field
+      @published.last[:rows].each do |row|
+        expected = affected.include?(row[:id]) ? 'error' : 'installable'
+        assert_equal expected, row[:phase], "#{field} for #{row[:id]}"
+      end
+      no_install_requests('fillet')
+    end
+
+    assert @service.check
+    @service.reply(catalog_request, JSON.generate(metadata))
+    assert @published.last[:rows].all? { |row| row[:phase] == 'installable' }
+  end
+
+
+  def test_catalog_distinguishes_one_loaded_and_three_missing_extensions
     @inventory.replace('face_tiles' => loaded('1.10.2'), 'fillet' => { presence: 'missing' },
                        'louvres' => { presence: 'missing' }, 'tubes' => { presence: 'missing' })
     assert_equal %w[loaded missing missing missing], legacy_states(:presence)
     assert_equal 'idle', row('tubes')[:phase]
     assert_nil row('louvres')[:installed]
     no_install_requests('tubes')
-    check_repos
+    check_catalog
     assert_equal %w[current installable installable installable], legacy_states(:phase)
-    assert_equal [:release, :release], @service.requests.map { |request| request[:kind] }
+    assert_equal [:catalog], @service.requests.map { |request| request[:kind] }
     assert_empty @service.installs
   end
 
   def test_catalog_two_loaded_two_missing_uses_distinct_intents
     @inventory['louvres'] = { presence: 'missing' }
     @inventory['tubes'] = { presence: 'missing' }
-    check_repos
+    check_catalog
     assert_equal %w[available available installable installable], legacy_states(:phase)
     refute @service.install('fillet', 'install')
     refute @service.install('tubes', 'update')
     refute @service.install('tubes')
     refute @service.install('tubes', :install)
-    assert_equal 2, @service.requests.length
+    assert_equal 1, @service.requests.length
     assert @service.install('tubes', 'install')
     refute @service.install('fillet', 'update')
     request = @service.requests.last
@@ -434,7 +500,7 @@ class ModelingUpdateServiceTest < Minitest::Test
                        'louvres' => { presence: 'unloaded', version: '2.1.0' })
     @service.check
     assert_equal 1, @service.requests.length
-    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release))
+    reply_catalog
     assert_equal %w[installable idle idle idle], legacy_states(:phase)
     assert_equal %w[missing disabled unloaded unknown], legacy_states(:presence)
     assert_equal '2.3.1', row('fillet')[:installed]
@@ -446,7 +512,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_unreadable_and_inconsistent_inventory_is_unknown_and_clears_offers
-    check_repos
+    check_catalog
     @inventory_error = true
     assert_equal ['unknown'] * 10, @service.state[:rows].map { |item| item[:presence] }
     no_install_requests('fillet')
@@ -474,7 +540,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_presence_strings_from_inventory_cannot_mutate_existing_offer
     presence = String.new('missing')
     @inventory['fillet'] = { presence: presence }
-    check_repos
+    check_catalog
     assert_equal 'installable', row('fillet')[:phase]
     presence.replace('unloaded')
     assert_equal %w[unloaded idle], row('fillet').values_at(:presence, :phase)
@@ -483,13 +549,13 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_stale_install_button_cannot_turn_into_update
     @inventory['fillet'] = { presence: 'missing' }
-    check_repos
+    check_catalog
     assert_equal 'installable', row('fillet')[:phase]
     @inventory['fillet'] = loaded('2.3.1')
     refute @service.install('fillet', 'install')
     refute @service.install('fillet', 'update')
-    assert_equal 2, @service.requests.length
-    check_repos
+    assert_equal 1, @service.requests.length
+    check_catalog
     assert_equal 'available', row('fillet')[:phase]
     refute @service.install('fillet', 'install')
     assert @service.install('fillet', 'update')
@@ -498,7 +564,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_fresh_install_is_invalidated_if_inventory_changes_during_download
     %w[loaded disabled unloaded unknown].each do |presence|
       @inventory['fillet'] = { presence: 'missing' }
-      check_repos
+      check_catalog
       assert @service.install('fillet', 'install')
       @inventory['fillet'] = { presence: presence, version: '2.3.1' }
       @service.reply(@service.requests.last, BYTES)
@@ -510,7 +576,7 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_observed_inventory_change_is_sticky_during_download
     @inventory['fillet'] = { presence: 'missing' }
-    check_repos
+    check_catalog
     @service.install('fillet', 'install')
     @inventory['fillet'] = { presence: 'unloaded', version: '2.3.1' }
     assert_equal 'unloaded', row('fillet')[:presence]
@@ -522,7 +588,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def test_loaded_base_version_change_also_invalidates_verified_offer
-    check_repos
+    check_catalog
     assert @service.install('fillet', 'update')
     @inventory['fillet'] = loaded('2.3.0')
     @service.reply(@service.requests.last, BYTES)
@@ -532,7 +598,7 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_local_state_changes_during_installing_notification_are_safe
     @inventory['fillet'] = { presence: 'missing' }
-    check_repos
+    check_catalog
     @on_publish = lambda do
       @inventory['fillet'] = { presence: 'disabled', version: '2.3.1' } if row('fillet')[:phase] == 'installing'
     end
@@ -546,7 +612,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_immediate_registration_preserves_pending_restart_and_other_offers
     @inventory['fillet'] = { presence: 'missing' }
     @inventory['louvres'] = { presence: 'missing' }
-    check_repos
+    check_catalog
     @service.installer = lambda do |_path|
       @inventory['fillet'] = loaded('2.3.2')
       assert_equal 'installing', row('fillet')[:phase]
@@ -558,7 +624,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert_equal 1, @service.installs.length
     assert_equal %w[loaded 2.3.2 installed], row('fillet').values_at(:presence, :installed, :phase)
     assert_equal 'installable', row('louvres')[:phase]
-    check_repos
+    check_catalog
     assert_equal 'installed', row('fillet')[:phase]
     no_install_requests('fillet')
     @inventory['fillet'] = { presence: 'unloaded', version: '2.3.2' }
@@ -569,20 +635,20 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_fresh_install_failure_allows_explicit_retry
     @inventory['fillet'] = { presence: 'missing' }
-    check_repos
+    check_catalog
     assert @service.install('fillet', 'install')
     @service.reply(@service.requests.last, nil, '連線逾時')
     assert_equal 'error', row('fillet')[:phase]
     assert_empty @service.installs
 
-    check_repos
+    check_catalog
     @service.installer = ->(_file) { false }
     @service.install('fillet', 'install')
     @service.reply(@service.requests.last, BYTES)
     assert_equal 'error', row('fillet')[:phase]
     refute File.directory?(File.dirname(@service.installs.last.first))
 
-    check_repos
+    check_catalog
     @service.installer = ->(_file) { true }
     @service.install('fillet', 'install')
     @service.reply(@service.requests.last, BYTES)
@@ -592,15 +658,15 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
 
-  def test_one_release_lookup_per_channel_and_only_the_selected_first_install_for_each_product
+  def test_one_catalog_request_offers_all_ten_and_installs_only_the_selected_product
     @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
     assert @service.check
-    assert_equal [RENDERER_REPO, TILES_REPO, FAMILY_REPO].map { |repo| "https://api.github.com/repos/#{repo}/releases/latest" },
-                 @service.requests.map { |request| request[:url] }
-    reply_repos(tiles_release, full_family_release)
-    @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release))
+    assert_equal [CATALOG_URL], @service.requests.map { |request| request[:url] }
+    refute @service.check
+    reply_catalog(tiles_release('v1.12.2'), full_family_release, renderer: renderer_release('v3.11'))
     refute @service.state[:checking]
     assert_equal CATALOG_ASSETS.keys, @service.state[:rows].map { |item| item[:id] }
+    assert_equal CATALOG_VERSIONS, @service.state[:rows].map { |item| item[:version] }
     assert @service.state[:rows].all? { |item| item[:phase] == 'installable' }
     assert_empty @service.installs
 
@@ -628,10 +694,10 @@ class ModelingUpdateServiceTest < Minitest::Test
     ].each do |installed, tag, phase|
       @inventory.replace('renderer' => loaded(installed))
       assert @service.check, installed
-      @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release(tag)))
+      reply_catalog(renderer: renderer_release(tag))
       assert_equal [installed, tag.delete_prefix('v'), phase], row('renderer').values_at(:installed, :version, :phase)
     end
-    assert @service.requests.all? { |request| request[:url].include?(RENDERER_REPO) }
+    assert @service.requests.all? { |request| request[:url] == CATALOG_URL }
   end
 
   def test_renderer_requires_a_strict_tag_and_its_matching_mac_windows_archive
@@ -649,32 +715,29 @@ class ModelingUpdateServiceTest < Minitest::Test
     ]
     mismatches.each do |release|
       assert @service.check
-      @service.reply(repo_request(RENDERER_REPO), JSON.generate(release))
+      reply_catalog(renderer: release)
       assert_equal 'error', row('renderer')[:phase]
       no_install_requests('renderer')
     end
   end
 
-  def test_unavailable_renderer_channel_leaves_family_and_tiles_installable
+  def test_invalid_renderer_metadata_leaves_family_and_tiles_installable
     @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
     @service.check
-    reply_repos(tiles_release, full_family_release)
-    @service.reply(repo_request(RENDERER_REPO), nil, 'GitHub 回應 503，請稍後重新檢查。')
+    reply_catalog(tiles_release, full_family_release, renderer: nil)
     refute @service.state[:checking]
     assert_equal 'error', row('renderer')[:phase]
-    assert_match(/503/, row('renderer')[:message])
+    no_install_requests('renderer')
     (CATALOG_ASSETS.keys - ['renderer']).each { |id| assert_equal 'installable', row(id)[:phase] }
     assert @service.install('slicer', 'install')
-    assert_match(%r{/x4-slicer-v1[.]0[.]1[.]rbz$}, @service.requests.last[:url])
+    assert_match(%r{/x4-slicer-v1[.]0[.]2[.]rbz$}, @service.requests.last[:url])
   end
 
   def test_family_out_of_range_date_does_not_interrupt_other_channels
     @inventory['renderer'] = { presence: 'missing' }
     @service.check
     invalid_family = family_release(tag_name: "v2026.#{'9' * 25}.1")
-    @service.reply(repo_request(FAMILY_REPO), JSON.generate(invalid_family))
-    @service.reply(repo_request(TILES_REPO), JSON.generate(tiles_release))
-    @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release))
+    reply_catalog(tiles_release, invalid_family)
 
     refute @service.state[:checking]
     assert_equal 'error', row('fillet')[:phase]
@@ -686,8 +749,7 @@ class ModelingUpdateServiceTest < Minitest::Test
   def test_renderer_lock_begins_at_native_install_and_persists_until_restart
     @inventory.replace('renderer' => loaded('3.9'), 'shell' => { presence: 'missing' })
     @service.check
-    @service.reply(repo_request(RENDERER_REPO), JSON.generate(renderer_release))
-    @service.reply(repo_request(FAMILY_REPO), JSON.generate(full_family_release))
+    reply_catalog(tiles_release, full_family_release)
     refute @service.install_locked?('renderer')
     assert @service.install('renderer')
     refute @service.install_locked?('renderer')
@@ -741,8 +803,8 @@ end
 
 class ModelingGithubHttpTest < Minitest::Test
   NativeRequest = Sketchup::Http::Request
-  Publisher = StudioX4::ExtensionCatalogV3::GithubHttp
-  API_URL = 'https://api.github.com/repos/lynchcheng-Assistant01/studiox4-face-tiles/releases/latest'
+  Publisher = StudioX4::ExtensionCatalogV4::GithubHttp
+  CATALOG_URL = ModelingUpdateServiceTest::CATALOG_URL
   ASSET_URL = 'https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.10.2/studiox4-face-tiles-v1.10.2.rbz'
 
   def setup
@@ -795,15 +857,33 @@ class ModelingGithubHttpTest < Minitest::Test
     end
   end
 
-  def test_release_accepts_relative_api_redirect_without_trusting_other_hosts
+  def test_catalog_reads_only_the_pinned_origin_and_path
     timers do
-      fetch(API_URL, :release)
-      requests.first.respond(301, nil, 'Location' => '/repositories/1/releases/latest')
-      assert_equal 'https://api.github.com/repositories/1/releases/latest', requests.last.url
-      assert_equal 'application/vnd.github+json', requests.last.headers['Accept']
-      requests.last.respond(302, nil, 'Location' => 'https://objects.githubusercontent.com/release.json')
-      assert_equal 2, requests.length
-      assert_match(/轉址無效/, @completions.last.last)
+      fetch(CATALOG_URL, :catalog)
+      assert_equal [CATALOG_URL], requests.map(&:url)
+      assert_equal 'application/json, text/plain', requests.first.headers['Accept']
+      requests.first.respond(200, '{}')
+      assert_equal ['{}', nil], @completions.last
+
+      [
+        CATALOG_URL.sub('https:', 'http:'),
+        CATALOG_URL.sub('githubusercontent.com', 'githubusercontent.com:8443'),
+        CATALOG_URL.sub('raw.githubusercontent.com', 'user@raw.githubusercontent.com'),
+        CATALOG_URL.sub('/main/', '/other/'),
+        CATALOG_URL.sub('/lynchcheng-Assistant01/', '/someone-else/'),
+        CATALOG_URL + '?modified=true', CATALOG_URL + '#fragment',
+        'https://api.github.com/repos/lynchcheng-Assistant01/studiox4-face-tiles/releases/latest',
+        'https://objects.githubusercontent.com/release.json', '../different/release.json'
+      ].each do |address|
+        count = requests.length
+        fetch(address, :catalog)
+        assert_equal count, requests.length
+        assert_match(/轉址無效/, @completions.last.last)
+        fetch(CATALOG_URL, :catalog)
+        requests.last.respond(302, nil, 'Location' => address)
+        assert_equal count + 1, requests.length
+        assert_match(/轉址無效/, @completions.last.last)
+      end
       assert_empty @timers
     end
   end
@@ -880,16 +960,16 @@ class ModelingGithubHttpTest < Minitest::Test
 
   def test_rejects_body_limit_http_failure_and_operator_can_retry
     timers do
-      fetch(API_URL, :release, 4)
+      fetch(CATALOG_URL, :catalog, 4)
       requests.last.respond(200, 'oversized')
       assert_match(/大小不符/, @completions.last.last)
-      fetch(API_URL, :release, 8)
+      fetch(CATALOG_URL, :catalog, 8)
       requests.last.respond(503, 'unavailable')
       assert_match(/503/, @completions.last.last)
-      fetch(API_URL, :release, 8)
+      fetch(CATALOG_URL, :catalog, 8)
       requests.last.respond(0)
       assert_match(/無法連線/, @completions.last.last)
-      fetch(API_URL, :release, 8)
+      fetch(CATALOG_URL, :catalog, 8)
       requests.last.respond(200, '{}')
       assert_equal ['{}', nil], @completions.last
       assert_empty @timers
@@ -899,7 +979,7 @@ class ModelingGithubHttpTest < Minitest::Test
   def test_native_request_cannot_start_and_timer_gets_released
     timers do
       NativeRequest.start_value = false
-      fetch(API_URL, :release)
+      fetch(CATALOG_URL, :catalog)
       requests.last.respond(200, 'late')
       assert_match(/無法連線/, @completions.last.last)
       assert_equal 1, @completions.length

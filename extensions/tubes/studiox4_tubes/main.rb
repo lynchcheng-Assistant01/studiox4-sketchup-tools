@@ -26,7 +26,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
 module StudioX4
 module Tubes
 
-  VERSION  = '1.4.1'
+  VERSION  = '1.4.2'
   TOOLNAME = 'X4線轉管系統'
 
   MIN_MM  = 0.1
@@ -900,13 +900,14 @@ module Tubes
   end
 
   unless file_loaded?(__FILE__)
-    # 共用同一個 Extensions › StudioX4 分頁 —— 不要自己 add_submenu
-    command = UI::Command.new('線轉管／型材…') { StudioX4.with_catalog_modeling_command('tubes') { prompt } }
+    label = '線轉管／型材…'
+    action = proc { StudioX4.with_plugins_modeling_command('tubes') { prompt } }
+    command = UI::Command.new(label, &action)
     command.tooltip = '線轉管／型材'
     command.status_bar_text = '選取中心線，沿線生成圓管、方管或矩形型材。'
     command.small_icon = File.join(__dir__, 'icons', 'tubes_24.png')
     command.large_icon = File.join(__dir__, 'icons', 'tubes_32.png')
-    StudioX4.menu.add_item(command)
+    StudioX4.register_plugin_action('tubes', 'launch', label, &action)
 
     @toolbar = UI::Toolbar.new(TOOLNAME)
     @toolbar.add_item(command)

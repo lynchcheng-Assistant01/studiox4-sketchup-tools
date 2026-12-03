@@ -17,7 +17,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'section_mesh'))
 module StudioX4
 module Louvres
 
-  VERSION    = '2.4.1'
+  VERSION    = '2.4.2'
   TOOLNAME   = 'X4格柵/百葉系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -499,14 +499,14 @@ module Louvres
   end
 
   unless file_loaded?(__FILE__)
-    # 共用同一個 Extensions › StudioX4 分頁 —— 不要自己 add_submenu
-    m = StudioX4.respond_to?(:menu) ? StudioX4.menu : UI.menu('Extensions').add_submenu('StudioX4')
-    command = UI::Command.new('格柵/百葉…') { StudioX4.with_catalog_modeling_command('louvres') { prompt } }
+    label = '格柵/百葉…'
+    action = proc { StudioX4.with_plugins_modeling_command('louvres') { prompt } }
+    command = UI::Command.new(label, &action)
     command.tooltip = '格柵／百葉'
     command.status_bar_text = '選取一個或多個面，依面輪廓與開口生成實體葉片。'
     command.small_icon = File.join(__dir__, 'icons', 'louvres_24.png')
     command.large_icon = File.join(__dir__, 'icons', 'louvres_32.png')
-    m.add_item(command)
+    StudioX4.register_plugin_action('louvres', 'launch', label, &action)
 
     @toolbar = UI::Toolbar.new(TOOLNAME)
     @toolbar.add_item(command)
