@@ -235,13 +235,14 @@ module Solid
   # ⚠ 混合積一定要先把座標平移到物件附近再算。用絕對座標的話，模型放在
   #   TWD97（N≈2700km）或 geolocated 幾公里外時，單項乘積的捨入誤差會遠大於
   #   實體本身的體積訊號 —— 法向朝外的判定變成擲硬幣，之後整串偏移平面全反。
-  def self.consistent_winding(faces)
+  def self.consistent_winding(faces, edge_faces = nil)
     face_ids = faces.each_with_object({}) { |f, ids| ids[f.entityID] = true }
     queue = [faces.first]
     signs = { faces.first.entityID => 1 }
     queue.each do |face|
       face.edges.each do |edge|
-        peer = edge.faces.find { |neighbor| neighbor != face && face_ids[neighbor.entityID] }
+        neighbors = edge_faces ? edge_faces.fetch(edge.entityID) : edge.faces
+        peer = neighbors.find { |neighbor| neighbor != face && face_ids[neighbor.entityID] }
         next unless peer
         sign = signs[face.entityID]
         sign = -sign if edge.reversed_in?(face) == edge.reversed_in?(peer)
@@ -915,9 +916,22 @@ module Solid
       return { ok: false, msg: '選取包含其他實體的邊或獨立線段。請只選要處理的實體稜線。' }
     end
 
-    bad = adjacency.values.count { |neighbors| neighbors.length != 2 || neighbors.any? { |f| !face_ids[f.entityID] } }
-    if bad.positive?
-      return { ok: false, msg: "所選範圍不是完整的封閉實體（#{bad} 條邊未在範圍內連接兩個面）。" }
+    open_edges = shared_edges = outside_edges = 0
+    adjacency.each_value do |neighbors|
+      if neighbors.length < 2
+        open_edges += 1
+      elsif neighbors.length > 2
+        shared_edges += 1
+      elsif neighbors.any? { |face| !face_ids[face.entityID] }
+        outside_edges += 1
+      end
+    end
+    if open_edges + shared_edges + outside_edges > 0
+      details = []
+      details << "#{open_edges} 條開口邊，請補齊缺面" if open_edges.positive?
+      details << "#{shared_edges} 條邊共用超過兩面，請檢查內部面或重疊面" if shared_edges.positive?
+      details << "#{outside_edges} 條邊的相鄰面超出本次範圍，請選完整實體" if outside_edges.positive?
+      return { ok: false, msg: "所選範圍不是完整的封閉實體。\n#{details.join("。\n")}。" }
     end
     if connected_faces(faces.first, adjacency).length != faces.length
       return { ok: false, msg: '選到了彼此分離的實體。請一次只處理一個。' }
@@ -988,6 +1002,11 @@ module Solid
     scale
   end
 
+  def self.transform_signature(path, target)
+    instances = target ? path + [target] : path
+    instances.map { |instance| instance.transformation.to_a if instance.valid? }
+  end
+
   def self.apply_instance(instance, opts, silent = false)
     source = instance_source(instance, Sketchup.active_model)
     return source unless source[:ok]
@@ -1023,11 +1042,15 @@ module Solid
       key = edge.faces.map(&:entityID).sort
       soft = edge.soft?
       smooth = edge.smooth?
+      hidden = edge.hidden?
+      tag = edge.layer
       if (previous = styles[key])
         soft &&= previous[0]
         smooth &&= previous[1]
+        hidden &&= previous[2]
+        tag = nil unless previous[3] == tag
       end
-      styles[key] = [soft, smooth]
+      styles[key] = [soft, smooth, hidden, tag]
     end
   end
 
@@ -1041,8 +1064,11 @@ module Solid
       if source_a && source_b
         saved = old_edge_styles[[source_a, source_b].sort]
         if saved
-          edge.soft = saved[0] if edge.soft? != saved[0]
-          edge.smooth = saved[1] if edge.smooth? != saved[1]
+          soft, smooth, hidden, tag = saved
+          edge.soft = soft if edge.soft? != soft
+          edge.smooth = smooth if edge.smooth? != smooth
+          edge.hidden = hidden if edge.hidden? != hidden
+          edge.layer = tag if tag && edge.layer != tag
         end
       elsif smooth_curves && (first.normal % second.normal) > threshold
         edge.soft = true
@@ -1100,8 +1126,10 @@ module Solid
 
     open_edges = 0
     aligned = true
+    edge_faces = {}
     edges.each do |edge|
       pair = edge.faces
+      edge_faces[edge.entityID] = pair
       if pair.length != 2
         open_edges += 1
       elsif aligned && edge.reversed_in?(pair[0]) == edge.reversed_in?(pair[1])
@@ -1112,9 +1140,9 @@ module Solid
       raise "結果有 #{open_edges} 條開放的邊。請調小半徑或倒角偏移。"
     end
     if aligned
-      connected = connected_faces(faces.first).length == faces.length
+      connected = connected_faces(faces.first, edge_faces).length == faces.length
     else
-      winding = consistent_winding(faces)
+      winding = consistent_winding(faces, edge_faces)
       connected = !winding.nil?
       if connected
         winding.transform_values! { |sign| -sign } if signed_volume6(faces, winding) < 0
@@ -1145,7 +1173,7 @@ module Solid
   end
 
   # ============================ 寫進模型 ============================
-  def self.apply(faces, sel_edges, opts, silent = false, target: nil, &confirm)
+  def self.apply(faces, sel_edges, opts, silent = false, target: nil, preview: false, selection: nil, &confirm)
     model = Sketchup.active_model
     editing_path = Array(model.active_path)
     begin
@@ -1171,6 +1199,7 @@ module Solid
       geometry_options = o
     end
 
+    transforms = transform_signature(editing_path, target)
     analysis = analyse(faces, sel_edges, geometry_options)
     if analysis[:ok] && analysis[:bad].empty? && !silent
       estimate = estimated_faces(faces.length, analysis, o[:segs])
@@ -1180,16 +1209,30 @@ module Solid
         unless Sketchup.active_model == model && Array(model.active_path) == editing_path
           return { ok: false, msg: '模型或編輯範圍已切換，請重新選取實體。' }
         end
+        unless transform_signature(editing_path, target) == transforms
+          return { ok: false, msg: '實體的變換已改變或已失效，請重新選取。' }
+        end
+        if selection && StudioX4::Fillet.selection_signature(model) != selection
+          return { ok: false, msg: '選取已改變，請重新開啟圓角倒角。' }
+        end
       end
     end
     r = build(faces, sel_edges, geometry_options, analysis: analysis)
     return r unless r[:ok]
 
     unless Sketchup.active_model == model && Array(model.active_path) == editing_path &&
+           transform_signature(editing_path, target) == transforms &&
            faces.all?(&:valid?) && sel_edges.all?(&:valid?) &&
            (!target || (target.valid? && target.definition == input[:parent]))
       return { ok: false, msg: '原本的模型或選取範圍已變動，請重新選取。' }
     end
+    if selection && StudioX4::Fillet.selection_signature(model) != selection
+      return { ok: false, msg: '選取已改變，請重新開啟圓角倒角。' }
+    end
+
+    result = { ok: true, faces_made: r[:nfaces], corners: r[:corners], edges: r[:edges],
+               approx: r[:approx], skipped: sel_edges.length - r[:edges], settings: o }
+    return result if preview
 
     ents = input[:parent].entities
     opened = model.start_operation('StudioX4 3D 圓角倒角', true)
@@ -1223,9 +1266,7 @@ module Solid
     raise 'SketchUp 無法完成復原紀錄。' unless model.commit_operation
 
     opened = false
-    { ok: true, group: g, faces_made: r[:nfaces], open_edges: 0,
-      corners: r[:corners], edges: r[:edges], approx: r[:approx],
-      skipped: sel_edges.length - r[:edges], settings: o }
+    result.merge(group: g, open_edges: 0)
   rescue StandardError => error
     { ok: false, msg: error.message }
   ensure

@@ -387,6 +387,11 @@ module X4TB01
       log "  J 斜接 #{rJ[:miters]}／降級 #{rJ[:downgraded]}／提醒 #{rJ[:notes].inspect}"
       probs << 'J 急轉折應該要降級成平切' if rJ[:downgraded].zero?
       probs << 'J 降級了卻沒有提醒使用者' if rJ[:downgraded] > 0 && rJ[:notes].empty?
+      expected_location = [[400.0, 0.0, 0.0]]
+      stamped = rJ[:group].get_attribute('StudioX4', 'downgraded_positions_mm', '[]')
+      unless rJ[:downgraded_positions_mm] == expected_location && JSON.parse(stamped) == expected_location
+        probs << 'J 平切座標或群組戳印與中心線接點不符'
+      end
       probs << "J 體積 #{v.round(1)} 不合理（管子翻過去了）" if v <= 0
     else
       probs << "J 失敗：#{rJ[:msg]}"

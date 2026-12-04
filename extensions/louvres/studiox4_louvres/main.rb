@@ -17,7 +17,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'section_mesh'))
 module StudioX4
 module Louvres
 
-  VERSION    = '2.4.2'
+  VERSION    = '2.4.4'
   TOOLNAME   = 'X4格柵/百葉系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -29,6 +29,10 @@ module Louvres
   MAX_TILT = 85.0        # 再大就快跟面平行了
   WARN_N   = 2000        # 葉片數量提醒
   MAX_ROWS = 20_000
+  PRECISE_CACHE_FACES = 2_000
+  DIMENSION_FIELDS = %i[width depth gap].freeze
+  METRIC_UNITS_MM = { 'mm' => 1.0, 'cm' => 10.0, 'm' => 1000.0 }.freeze
+  PROMPT_ACTIONS = ['產生實體', '只檢查列數'].freeze
 
   MAT_KEY = '格柵'
   MAT_RGB = [196, 198, 200]
@@ -85,20 +89,32 @@ module Louvres
     StudioX4.material(model, MAT_KEY, MAT_RGB)
   end
 
+  def self.roof_axis(face, normal)
+    preferred = nil
+    best_rank = nil
+    face.outer_loop.edges.each do |edge|
+      vector = vsub(edge.end.position, edge.start.position)
+      direction = unit(vsub(vector, vscale(normal, vector % normal)))
+      next unless direction
+
+      sign = direction.x.abs < 1e-9 ? direction.y : direction.x
+      direction = vscale(direction, -1.0) if sign.negative?
+      rank = [edge.length.to_f.round(9), direction.x.abs.round(9), direction.y.round(9)]
+      next if best_rank && (rank <=> best_rank) <= 0
+
+      preferred = direction
+      best_rank = rank
+    end
+    preferred || unit(vsub(Geom::Vector3d.new(1, 0, 0), vscale(normal, normal.x)))
+  end
+
   # ============================ 面的座標系 ============================
   # n = 面的法向（＝「前」）／hh = 面內的水平軸／vv = 面內的「上」
   # 水平面（棚架那種）沒有「上」可言 → 用最長邊當 hh。
   def self.frame(face)
     n = face.normal
     z = Geom::Vector3d.new(0, 0, 1)
-    if n.z.abs > 0.999
-      e = face.outer_loop.edges.max_by { |x| x.length.to_f }
-      d = e ? unit(vsub(e.end.position, e.start.position)) : nil
-      d ||= Geom::Vector3d.new(1, 0, 0)
-      hh = unit(vsub(d, vscale(n, d % n)))
-    else
-      hh = unit(z * n)
-    end
+    hh = n.z.abs > 0.999 ? roof_axis(face, n) : unit(z * n)
     return nil unless hh
     vv = unit(n * hh)
     return nil unless vv
@@ -206,12 +222,12 @@ module Louvres
     end
   end
 
-  def self.write_group(entities, material, plan, row, polygons, scale)
+  def self.write_group(entities, material, plan, row, polygons, scale, parts: plan.mesh.parts)
     group = entities.add_group
     group.name = StudioX4.gname('葉片', row.to_s)
     origin = scale == 1.0 ? plan.origin : ORIGIN
-    if plan.mesh.parts
-      plan.mesh.parts.each_with_index do |part, i|
+    if parts
+      parts.each_with_index do |part, i|
         solid = group.entities.add_group
         solid.name = "分件 #{i + 1}"
         write_batch(solid.entities, material) { |writer| write_polygons(writer, part, plan, origin, scale) }
@@ -226,12 +242,15 @@ module Louvres
 
   def self.write_face_rows(entities, plan, section, pitch, material, separate, budget)
     precise = []
+    cached_faces = 0
     segments = 0
     emit = lambda do |writer|
       plan.rows.times do |i|
         polygons = plan.mesh.row(plan.start + i * pitch, section, remaining: budget)
         raise "第 #{i + 1} 列與來源面沒有可建模的交集。" if polygons.empty?
-        budget -= plan.mesh.parts ? plan.mesh.parts.sum(&:length) : polygons.length
+        parts = plan.mesh.parts
+        part_faces = parts&.sum(&:length)
+        budget -= part_faces || polygons.length
         segments += plan.mesh.pieces
         # SketchUp welds nearby vertices when they are first written. A
         # scaled definition preserves small details at the real model size.
@@ -239,18 +258,27 @@ module Louvres
         scale = size < mm(0.1).to_f ? [1.0 / size, 1.0].max : 1.0
         if separate
           write_group(entities, material, plan, i + 1, polygons, scale)
-        elsif scale > 1.0 || plan.mesh.parts
+        elsif scale > 1.0 || parts
           # Wait until the current EntitiesBuilder releases the parent.
-          precise << [i, scale]
+          cost = polygons.length + part_faces.to_i
+          if cached_faces + cost <= PRECISE_CACHE_FACES
+            precise << [i, scale, polygons, parts]
+            cached_faces += cost
+          else
+            precise << [i, scale]
+          end
         else
           write_polygons(writer, polygons, plan, plan.origin, 1.0)
         end
       end
     end
     separate ? emit.call(nil) : write_batch(entities, material, &emit)
-    precise.each do |index, scale|
-      polygons = plan.mesh.row(plan.start + index * pitch, section)
-      write_group(entities, material, plan, index + 1, polygons, scale)
+    precise.each do |index, scale, polygons, parts|
+      unless polygons
+        polygons = plan.mesh.row(plan.start + index * pitch, section)
+        parts = plan.mesh.parts
+      end
+      write_group(entities, material, plan, index + 1, polygons, scale, parts: parts)
     end
     [segments, budget]
   end
@@ -282,7 +310,14 @@ module Louvres
     nil
   end
 
-  def self.generate(faces, opts = {}, silent = false)
+  def self.source_signature(model, faces)
+    geometry = faces.map do |face|
+      [face.normal.to_a, face.loops.map { |loop| loop.vertices.map { |vertex| vertex.position.to_a } }]
+    end
+    [Array(model.active_path).dup, model.edit_transform.to_a.dup, geometry]
+  end
+
+  def self.generate(faces, opts = {}, silent = false, mode = :write)
     model = Sketchup.active_model
     return { ok: false, msg: '找不到開啟中的 SketchUp 模型。' } unless model
     o = sanitize(opts)
@@ -292,23 +327,33 @@ module Louvres
     end
     problem = edit_problem(model, faces)
     return { ok: false, msg: problem } if problem
+    before = source_signature(model, faces)
     sec, height = blade_section(o)
     pitch = height + o[:gap]
+    dimensions = { pitch_mm: to_mm(pitch), blade_h_mm: to_mm(height),
+                   projected_gap_percent: 100.0 * o[:gap].to_f / pitch.to_f }
     plans = faces.map { |face| face_plan(face, o, height, pitch) }
     total = plans.sum(&:rows)
-    return { ok: false, msg: '沒有產生葉片。所選的面排不下一整片格柵。' } if total.zero?
+    skipped_faces = faces.each_index.select { |i| plans[i].rows.zero? }.map { |i| faces[i] }
+    if mode == :preview
+      return { ok: true, rows: total, source_count: faces.length, skipped_faces: skipped_faces }.merge(dimensions)
+    end
+    if total.zero?
+      return { ok: false, skipped_faces: skipped_faces,
+               msg: format('沒有產生葉片。每列沿排列方向至少需要 %g mm。', to_mm(height).round(2)) }
+    end
     return { ok: false, msg: "單批上限為 #{MAX_ROWS} 列。請加大間距或分區生成。" } if total > MAX_ROWS
     if !silent && (total > WARN_N || plans.sum(&:work_estimate) > 40_000)
-      signature = -> { [Array(model.active_path), model.edit_transform.to_a,
-                        faces.map { |f| f.loops.map { |l| l.vertices.map { |v| v.position.to_a } } }] }
-      before = signature.call
       answer = UI.messagebox("將生成 #{total} 列格柵。列數或輪廓較複雜，寫入時需等待。要繼續嗎？", MB_OKCANCEL)
       return { ok: false, cancelled: true, msg: '使用者取消' } if answer == IDCANCEL
-      return { ok: false, msg: '模型或來源面已變更，請重新選面。' } if edit_problem(model, faces) || signature.call != before
+      return { ok: false, msg: '模型或來源面已變更，請重新選面。' } if edit_problem(model, faces) || source_signature(model, faces) != before
     end
 
     operation_open = model.start_operation(TOOLNAME, true)
     return { ok: false, msg: '無法開始 SketchUp 操作。' } unless operation_open
+    if edit_problem(model, faces) || source_signature(model, faces) != before
+      return { ok: false, msg: '模型或來源面已變更，請重新選面。' }
+    end
     box = model.active_entities.add_group
     box.name = StudioX4.gname(dir_label(o),
                               format('d%g×w%g @%g', o[:depth_mm], o[:width_mm], o[:gap_mm]),
@@ -335,7 +380,8 @@ module Louvres
         raise "第 #{index + 1} 個面：#{error.message}"
       end
     end
-    stamp!(box, o)
+    layout = { rows: total, segments: segments }.merge(dimensions)
+    stamp!(box, o, layout)
     StudioX4.stamp_model!(model, TOOLNAME, VERSION)
     unless model.get_attribute(STAMP_DICT, 'tool') == TOOLNAME &&
            model.get_attribute(STAMP_DICT, 'version') == VERSION
@@ -344,8 +390,8 @@ module Louvres
     notes << '材質建立失敗，葉片使用預設顏色。' unless mat
     raise '無法完成 SketchUp 操作。' unless model.commit_operation
     operation_open = false
-    { ok: true, group: box, rows: total, blades: o[:tilt].zero? ? total : segments, segments: segments,
-      fails: [], notes: notes, pitch_mm: to_mm(pitch), blade_h_mm: to_mm(height) }
+    { ok: true, group: box, blades: o[:tilt].zero? ? total : segments,
+      fails: [], notes: notes, skipped_faces: skipped_faces }.merge(layout)
   rescue StandardError => error
     { ok: false, msg: error.message }
   ensure
@@ -380,8 +426,8 @@ module Louvres
 
   def self.number_option(opts, key, label, range = nil)
     number = begin
-      Float(opts.fetch(key, DEF.fetch(key)))
-    rescue ArgumentError, TypeError
+      numeric_field(opts.fetch(key, DEF.fetch(key)), key)
+    rescue ArgumentError, TypeError, EncodingError
       nil
     end
     raise ArgumentError, "#{label}請輸入有效的數字" unless number && number.finite?
@@ -391,8 +437,20 @@ module Louvres
     number
   end
 
+  def self.numeric_field(value, key)
+    return Float(value) unless value.is_a?(String)
+
+    text = value.unicode_normalize(:nfkc).tr('−', '-').strip
+    unless DIMENSION_FIELDS.include?(key)
+      return Float(text.sub(/\s*(?:°|度)\z/, ''))
+    end
+
+    suffix = /\A(.+?)\s*(mm|cm|m)\z/i.match(text)
+    suffix ? Float(suffix[1]) * METRIC_UNITS_MM.fetch(suffix[2].downcase) : Float(text)
+  end
+
   # ============================ 數位戳印 ============================
-  def self.stamp!(ent, o = nil)
+  def self.stamp!(ent, o = nil, layout = nil)
     return unless ent && ent.respond_to?(:set_attribute)
     h = if defined?(StudioX4.stamp_base)
           StudioX4.stamp_base(TOOLNAME, VERSION)
@@ -404,13 +462,20 @@ module Louvres
     h['build'] = fingerprint if fingerprint
     if o
       h['direction'] = o[:dir].to_s
-      h['dir_deg']   = o[:dir_deg].round(3)
-      h['width_mm']  = o[:width_mm].round(2)
-      h['depth_mm']  = o[:depth_mm].round(2)
-      h['gap_mm']    = o[:gap_mm].round(2)
-      h['tilt_deg']  = o[:tilt].round(3)
+      h['dir_deg']   = o[:dir_deg]
+      h['width_mm']  = o[:width_mm]
+      h['depth_mm']  = o[:depth_mm]
+      h['gap_mm']    = o[:gap_mm]
+      h['tilt_deg']  = o[:tilt]
       h['side']      = o[:side].to_s
       h['align']     = o[:align].to_s
+    end
+    if layout
+      h['row_count'] = layout[:rows]
+      h['segment_count'] = layout[:segments]
+      h['pitch_mm'] = layout[:pitch_mm]
+      h['projected_width_mm'] = layout[:blade_h_mm]
+      h['projected_gap_percent'] = layout[:projected_gap_percent]
     end
     h.each { |k, v| ent.set_attribute(STAMP_DICT, k, v) }
   end
@@ -443,6 +508,49 @@ module Louvres
   end
 
   # ============================ UI ============================
+  def self.selected_template(model)
+    groups = model.selection.grep(Sketchup::Group).select do |group|
+      group.parent == model.active_entities.parent && group.get_attribute(STAMP_DICT, 'tool') == TOOLNAME
+    end
+    return unless groups.one?
+
+    group = groups.first
+    record = { width: 'width_mm', depth: 'depth_mm', gap: 'gap_mm', tilt: 'tilt_deg', dir_deg: 'dir_deg' }
+    values = record.transform_values { |key| group.get_attribute(STAMP_DICT, key) }.compact
+    return unless DIMENSION_FIELDS.all? { |key| values.key?(key) }
+
+    { dir: ['direction', DIR_MODES], side: ['side', SIDE_MODES], align: ['align', ALIGN_MODES] }.each do |key, (attribute, choices)|
+      value = group.get_attribute(STAMP_DICT, attribute)
+      values[key] = choices.find { |item, _| item.to_s == value }&.first || DEF.fetch(key)
+    end
+    seed = DEF.merge(values)
+    sanitize(seed)
+    seed
+  rescue ArgumentError, TypeError
+    nil
+  end
+
+  def self.select_skipped_faces(model, result)
+    return 0 unless model == Sketchup.active_model
+
+    faces = Array(result[:skipped_faces]).select { |face| face.valid? && face.parent == model.active_entities.parent }
+    unless faces.empty?
+      model.selection.clear
+      model.selection.add(faces)
+    end
+    faces.length
+  end
+
+  def self.preview_text(result)
+    skipped = result[:skipped_faces].length
+    text = format("預計 %d 列，%d 個面可排列。\n列中心距 %g mm，每列沿排列方向佔 %g mm。",
+                  result[:rows], result[:source_count] - skipped, result[:pitch_mm].round(2), result[:blade_h_mm].round(2))
+    text += format("\n按列距計算的投影空隙 %.1f%%。", result.fetch(:projected_gap_percent))
+    text += "\n有 #{skipped} 個面排不下一整列。" if skipped.positive?
+    text += "\n單批上限 #{MAX_ROWS} 列，請分區生成。" if result[:rows] > MAX_ROWS
+    text
+  end
+
   def self.prompt
     model = Sketchup.active_model
     return unless model
@@ -456,15 +564,20 @@ module Louvres
     end
     choices = { dir: DIR_MODES, side: SIDE_MODES, align: ALIGN_MODES }
     fields = FIELD_LABELS.keys
-    last = @last || DEF.merge(dir_deg: 45.0)
+    template = selected_template(model)
+    last = template || @last || DEF.merge(dir_deg: 45.0)
     defaults = fields.map do |key|
       modes = choices[key]
-      modes ? modes.assoc(last[key]).last : last[key]
+      modes ? modes.assoc(last[key]).last : last[key].to_s
     end
+    defaults << PROMPT_ACTIONS.first
     lists = fields.map { |key| choices.fetch(key, []).map(&:last).join('|') }
+    lists << PROMPT_ACTIONS.join('|')
+    caption = "已選 #{faces.length} 個面"
+    caption += '，採用已選格柵設定' if template
     loop do
-      res = UI.inputbox(FIELD_LABELS.values, defaults, lists,
-                        StudioX4.title(TOOLNAME, VERSION, "已選 #{faces.length} 個面"))
+      res = UI.inputbox(FIELD_LABELS.values + ['操作'], defaults, lists,
+                        StudioX4.title(TOOLNAME, VERSION, caption))
       return unless res
       opts = fields.zip(res).to_h
       choices.each { |key, modes| opts[key] = (modes.rassoc(opts[key].to_s) || modes.first).first }
@@ -479,11 +592,24 @@ module Louvres
         StudioX4.say_error(TOOLNAME, problem || '模型已切換，請重新選面。')
         return
       end
+      if res[fields.length] == PROMPT_ACTIONS.last
+        preview = generate(faces, opts, true, :preview)
+        if preview[:ok]
+          StudioX4.say(TOOLNAME, preview_text(preview))
+        else
+          StudioX4.say_error(TOOLNAME, preview[:msg])
+        end
+        defaults = res.dup
+        defaults[fields.length] = PROMPT_ACTIONS.first
+        next
+      end
       r = generate(faces, opts)
       return if r[:cancelled]
 
+      selected = select_skipped_faces(model, r)
+      selection_note = "\n已選取 #{selected} 個面供檢查。" if selected.positive?
       unless r[:ok]
-        StudioX4.say_error(TOOLNAME, r[:msg])
+        StudioX4.say_error(TOOLNAME, r[:msg].to_s + selection_note.to_s)
         return
       end
       @last = opts
@@ -493,6 +619,10 @@ module Louvres
       head = "#{summary}。\n\n" \
              "列中心距 #{r[:pitch_mm].round(2)} mm\n" \
              "每列沿排列方向佔 #{r[:blade_h_mm].round(2)} mm"
+      if r.key?(:projected_gap_percent)
+        head += format("\n按列距計算的投影空隙 %.1f%%。", r[:projected_gap_percent])
+      end
+      head += selection_note.to_s
       StudioX4.say(TOOLNAME, StudioX4.done_text(head, r[:notes], r[:fails]))
       return
     end

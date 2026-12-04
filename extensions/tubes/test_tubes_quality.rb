@@ -23,9 +23,25 @@ module X4TubesQuality
 
   def with_defaults(tool)
     previous = tool.instance_variable_get(:@last)
+    previous_read = Sketchup.method(:read_default)
+    previous_write = Sketchup.method(:write_default)
+    preferences = {}
+    Sketchup.define_singleton_method(:read_default) do |section, key, fallback = nil|
+      section == tool::PREFERENCES ? preferences.fetch(key, fallback) : previous_read.call(section, key, fallback)
+    end
+    Sketchup.define_singleton_method(:write_default) do |section, key, value|
+      if section == tool::PREFERENCES
+        preferences[key] = value
+        true
+      else
+        previous_write.call(section, key, value)
+      end
+    end
     tool.instance_variable_set(:@last, nil)
     yield
   ensure
+    Sketchup.define_singleton_method(:read_default, previous_read)
+    Sketchup.define_singleton_method(:write_default, previous_write)
     tool.instance_variable_set(:@last, previous)
   end
 
@@ -166,7 +182,7 @@ module X4TubesQuality
         end
         ui(input: input, message: message) { tool.prompt }
         groups = model.entities.grep(Sketchup::Group)
-        R.expect(accepted == 2 && inputs.first[:default_a] == 50.0 && inputs.first[:units] == 2 &&
+        R.expect(accepted == 2 && inputs.first[:default_a] == '50.0' && inputs.first[:units] == 2 &&
                  inputs.first[:list].include?('只做斜接'), '應顯示預設、單位和模式，並容許改正尺寸')
         R.expect(groups.length == 1 && groups.first.name.include?('63.5') &&
                  messages.any? { |text| text.include?('已轉換 1 段') && text.include?('630.0 mm') } &&
@@ -175,6 +191,30 @@ module X4TubesQuality
         R.expect(model.entities.grep(Sketchup::Group) == groups && edge.valid?, '取消輸入不可增加物件')
         { dialogs: inputs, summary: messages.last, output: groups.first.name }
       end
+    end
+  end
+
+  def preview_dialog(tool, model)
+    R.fixture(model, '先檢查端部和面數，取消保留原始線') do
+      edge = R.source(model) { |ents| ents.add_line(R.point(0, 0, 0), R.point(500, 0, 0)) }
+      selection(model, [edge])
+      screens = 0
+      messages = []
+      input = lambda do |_, defaults, *_|
+        screens += 1
+        next nil unless screens == 1
+
+        defaults.dup.tap do |entry|
+          entry[0] = tool::SHAPE_MODES.to_h[:rect]
+          entry[1] = '2 in'
+          entry[7] = tool::CAP_MODES.to_h[:open]
+          entry[8] = tool::PLAN_ACTION
+        end
+      end
+      with_defaults(tool) { ui(input: input, message: ->(text, *) { messages << text; IDOK }) { tool.prompt } }
+      R.expect(screens == 2 && edge.valid? && model.entities.grep(Sketchup::Group).empty?, '預先檢查或取消改動了模型')
+      R.expect(messages.any? { |m| m.include?('4 個面') && m.include?('8 條開口邊') }, '預先檢查未回報端部與面數')
+      { faces: 4, open_edges: 8, geometries_written: 0 }
     end
   end
 
@@ -294,7 +334,7 @@ module X4TubesQuality
             else
               [transformed_component(tool, model, false), transformed_component(tool, model, true),
                shared_path(tool, model), stale_prompt(tool, model, false), stale_prompt(tool, model, true),
-               foreign_entity(tool, model), entry_dialogs(tool, model), warning_cancel(tool, model),
+               foreign_entity(tool, model), entry_dialogs(tool, model), preview_dialog(tool, model), warning_cancel(tool, model),
                model_stamp_failure(tool, model), topology_fault(tool, model), undo_repeat(tool, model)]
             end
     { version: tool::VERSION, fingerprint: tool.fingerprint, planned: planned,
@@ -302,6 +342,6 @@ module X4TubesQuality
   end
 
   private :ui, :selection, :with_defaults, :xyz, :bounds, :affine_fixture, :transformed_component,
-          :shared_path, :stale_prompt, :foreign_entity, :entry_dialogs, :warning_cancel,
+          :shared_path, :stale_prompt, :foreign_entity, :entry_dialogs, :preview_dialog, :warning_cancel,
           :model_stamp_failure, :topology_fault, :undo_repeat, :make_path, :benchmark
 end

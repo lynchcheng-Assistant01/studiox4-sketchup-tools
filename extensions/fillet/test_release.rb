@@ -252,6 +252,11 @@ module X4FilletReleaseTests
       verify(ring.length == 8 && upright, '八角柱的測試幾何不完整')
       upright.soft = true
       upright.smooth = true
+      marked_ridge = edges.find { |edge| edge != upright && (edge.start.position.z - edge.end.position.z).abs > 500.mm }
+      verify(marked_ridge, '未找到可檢查的未選原稜線')
+      ridge_tag = model.layers.add('X4 Fillet QA - Ridge')
+      marked_ridge.layer = ridge_tag
+      marked_ridge.hidden = true
       result = SOLID.apply(faces, ring, { kind: :fillet, size: 40, segs: 8 }, true)
       verify(result[:ok], result[:msg])
       assert_solid(result[:group], 74)
@@ -261,7 +266,10 @@ module X4FilletReleaseTests
       end
       soft = verticals.count { |e| e.soft? && e.smooth? }
       verify(verticals.length == 8 && soft == 1, "應有 7 條未選銳邊與 1 條原平滑邊，實測 #{verticals.length}／#{soft}")
-      { vertical_ridges: verticals.length, preserved_hard: verticals.length - soft, preserved_soft: soft }
+      tagged = verticals.select { |edge| edge.layer == ridge_tag }
+      verify(tagged.length == 1 && tagged.first.hidden?, '未選稜線的標籤或隱藏狀態遺失')
+      { vertical_ridges: verticals.length, preserved_hard: verticals.length - soft, preserved_soft: soft,
+        hidden_tagged_ridges: tagged.length }
     end
     exercise(model, results, '10_transaction_and_undo') do
       model.start_operation('X4 Fillet Test Fixture', true)

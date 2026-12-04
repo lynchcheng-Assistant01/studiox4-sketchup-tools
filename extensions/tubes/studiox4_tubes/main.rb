@@ -19,6 +19,7 @@
 #   ④ 斷面可以鎖垂直（帷幕骨架的豎料要一直是直的），或跟著路徑不扭轉。
 
 # ⚠ 一律用 Sketchup.require 且不帶副檔名 —— Extension Warehouse 加密後檔案會變 .rbe。
+require 'json'
 Sketchup.require(File.join(File.dirname(__FILE__), 'studiox4_shared'))
 Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
@@ -26,8 +27,9 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
 module StudioX4
 module Tubes
 
-  VERSION  = '1.4.2'
+  VERSION  = '1.4.4'
   TOOLNAME = 'X4線轉管系統'
+  PREFERENCES = 'StudioX4_Tubes'
 
   MIN_MM  = 0.1
   MAX_MM  = 100_000.0
@@ -36,6 +38,11 @@ module Tubes
   WARN_N  = 3000          # 面數提醒
   MAX_FACES = 200_000
   STRAIGHT_DOT = 1.0 - 1e-12
+  MIN_PATH_MM = 0.05
+  JUNCTION_LOCATION_LIMIT = 8
+  LENGTH_UNITS = { 'mm' => 1.0, 'cm' => 10.0, 'm' => 1000.0,
+                   'in' => 25.4, 'ft' => 304.8, '"' => 25.4, "'" => 304.8 }.freeze
+  LENGTH_INPUT = /\A([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[+-]?\d+)?)(?:[ \t]*(mm|cm|m|in|ft|["']))?\z/i
 
   class GeometryError < StandardError; end
 
@@ -60,14 +67,16 @@ module Tubes
     [:capped, '封閉管件端部'],
     [:open,   '保留管件端部開口']
   ]
+  CREATE_ACTION = '建立管件'
+  PLAN_ACTION = '預先檢查'
 
   DEF = { shape: :circle, size_a: 50.0, size_b: 100.0, rot: 0.0, segs: 16,
           align: :notwist, joint: :auto, cap: :capped }.freeze
 
   FIELDS = [
     [:shape,  '斷面形狀', SHAPE_MODES],
-    [:size_a, '尺寸 A（mm）　圓直徑／方邊長／矩形寬'],
-    [:size_b, '尺寸 B（mm）　矩形高'],
+    [:size_a, '尺寸 A（預設 mm，可填 2 in 或 5 cm）　圓直徑／方邊長／矩形寬'],
+    [:size_b, '尺寸 B（預設 mm）　矩形高'],
     [:rot,    '斷面旋轉（度）'],
     [:segs,   '圓形分段數（3–96）'],
     [:align,  '斷面方向', ALIGN_MODES],
@@ -201,7 +210,7 @@ module Tubes
     seen = {}
     cells = {}
     exact = {}
-    minimum = mm(0.05).to_f
+    minimum = mm(MIN_PATH_MM).to_f
     stack = sel.to_a.reverse.map { |entity| [entity, nil] }
     until stack.empty?
       entity, transform = stack.pop
@@ -227,6 +236,8 @@ module Tubes
         seen[key] = true
         segs << [a, b, ka, kb]
       when Sketchup::Group, Sketchup::ComponentInstance
+        next if entity.get_attribute(StudioX4::STAMP_DICT, 'tool') == TOOLNAME
+
         children = entity.is_a?(Sketchup::Group) ? entity.entities : entity.definition.entities
         instance_transform = entity.transformation
         child_transform = transform ? transform * instance_transform : instance_transform
@@ -265,6 +276,33 @@ module Tubes
     [body_faces, body_faces + cap_faces]
   end
 
+  def self.opposed_pairs(directions, joint)
+    pairs = {}
+    limits = joint == :none ? [-STRAIGHT_DOT] : [-STRAIGHT_DOT, -0.9998]
+    limits.each do |limit|
+      directions.each do |first, axis|
+        next if pairs.key?(first)
+
+        mate = nil
+        closest = limit
+        directions.each do |second, other|
+          next if second == first || pairs.key?(second)
+
+          alignment = axis % other
+          if alignment < closest
+            closest = alignment
+            mate = second
+          end
+        end
+        next unless mate
+
+        pairs[first] = mate
+        pairs[mate] = first
+      end
+    end
+    pairs
+  end
+
   # ============================ 分析：接頭與斷面軸 ============================
   def self.analyse(segs, o, vmap = segment_graph(segs))
     dirs = segs.map { |a, b, _, _| unit(vsub(b, a)) }
@@ -299,28 +337,9 @@ module Tubes
         pairs[[k, j]] = i
       elsif lst.length >= 2
         nodeat[k] = true if lst.length >= 3 && o[:joint] == :auto
-        used = {}
         directions = lst.map { |i, side| [i, away.call(i, side)] }.to_h
-        lst.each do |i, _|
-          next if used[i]
-          di = directions[i]
-          best = nil
-          # 不做斜接時只焊接真正的直通。略偏斜的線段仍各自平切、保留端面。
-          bestdot = o[:joint] == :none ? -STRAIGHT_DOT : -0.9998
-          lst.each do |j, _|
-            next if j == i || used[j]
-            d = di % directions[j]
-            if d < bestdot
-              bestdot = d
-              best = j
-            end
-          end
-          next unless best
-          used[i] = true
-          used[best] = true
-          pairs[[k, i]] = best
-          pairs[[k, best]] = i
-        end
+        # 先保留真正的直通幹管，再配仍未接合且接近共線的支管。
+        opposed_pairs(directions, o[:joint]).each { |i, mate| pairs[[k, i]] = mate }
       end
     end
 
@@ -390,7 +409,9 @@ module Tubes
     u, v = a[:frames][i]
     return nil unless d && u && v
     seglen = segs[i][0].distance(segs[i][1]).to_f
-    pullback = [radius, seglen * 0.4].min
+    # Both ends may meet nodes. Reserve buildable axial length for the wall between them.
+    available = [seglen - mm(MIN_PATH_MM).to_f, 0.0].max
+    pullback = [radius, seglen * 0.4, available * 0.45].min
     [segs[i][2], segs[i][3]].each_with_index.map do |key, side|
       center, normal = end_plane(segs, a, i, side, pullback)
       x_axis = u
@@ -446,7 +467,7 @@ module Tubes
     return unless rings
 
     first, last = rings
-    min_length = mm(0.05).to_f
+    min_length = mm(MIN_PATH_MM).to_f
     return unless first.each_index.all? do |i|
       (first[i].vector_to(last[i]) % direction) > min_length
     end
@@ -553,7 +574,12 @@ module Tubes
     end
 
     straight = a[:pairs].count { |(_, i), j| i < j && (a[:dirs][i] % a[:dirs][j]).abs > STRAIGHT_DOT }
+    down_positions = down.first(JUNCTION_LOCATION_LIMIT).map do |key|
+      index, side = vmap.fetch(key).first
+      segs[index][side].to_a.map { |value| to_mm(value).round(3) }
+    end
     { quads: quads, caps: caps, nodes: nodes, bad: bad, down: down, straight: straight,
+      downgraded_positions_mm: down_positions,
       expected_boundary: o[:cap] == :open ? unmatched_ends * m : 0,
       nfaces: planned_faces, segs_n: pipe_count, path_mm: to_mm(path_length),
       area_mm2: profile_area(o, prof) / (1.mm * 1.mm),
@@ -630,7 +656,7 @@ module Tubes
     [boundary, nonmanifold]
   end
 
-  def self.stamp_result(model, group, o)
+  def self.stamp_result(model, group, o, geometry = nil)
     h = StudioX4.stamp_base(TOOLNAME, VERSION)
     build = fingerprint
     h['build']     = build if build
@@ -642,6 +668,10 @@ module Tubes
     h['align']     = o[:align].to_s
     h['joint']     = o[:joint].to_s
     h['cap']       = o[:cap].to_s
+    if geometry
+      h['downgraded_junctions'] = geometry[:down].length
+      h['downgraded_positions_mm'] = JSON.generate(geometry[:downgraded_positions_mm])
+    end
     unless StudioX4.stamp!(group, h) && StudioX4.stamp_model!(model, TOOLNAME, VERSION)
       raise GeometryError, 'SketchUp 無法寫入管件的版本與參數紀錄。'
     end
@@ -681,20 +711,20 @@ module Tubes
 
     mat = StudioX4.material(model, MAT_KEY, MAT_RGB)
     faces.each { |face| face.material = mat } if mat
-    stamp_result(model, group, o)
+    stamp_result(model, group, o, r)
 
     notes = []
     if r[:bad].any?
       notes << "有 #{r[:bad].length} 條線段太短或斷面無法成立，已略過。"
     end
-    if r[:down].any?
-      notes << "有 #{r[:down].length} 個接點的斜切或斷面無法密合，已改成平切。"
-    end
+    note = downgrade_note(r)
+    notes << note if note
     dbg("段 #{r[:segs_n]}／斜接 #{r[:miters]}／節點 #{r[:joints]}／面 #{faces.length}")
     result = { ok: true, group: group, faces_made: faces.length, open_edges: boundary + nonmanifold,
                boundary_edges: boundary, nonmanifold_edges: nonmanifold, fails: [],
                notes: notes, segs: r[:segs_n], miters: r[:miters], straight: r[:straight], joints: r[:joints],
                downgraded: r[:down].length, area_mm2: r[:area_mm2], path_mm: r[:path_mm],
+               downgraded_positions_mm: r[:downgraded_positions_mm],
                cap: o[:cap] }
     committed = model.commit_operation
     raise GeometryError, 'SketchUp 無法完成這次轉換。' unless committed
@@ -719,7 +749,7 @@ module Tubes
     request.release if request
   end
 
-  def self.apply_segments(model, segs, o, silent = false, request: nil)
+  def self.apply_segments(model, segs, o, silent = false, request: nil, preview: false)
     return { ok: false, msg: '選取範圍裡沒有可用的線條。' } if segs.empty?
 
     unless request
@@ -728,20 +758,26 @@ module Tubes
       request.check_sources!
     end
 
+    request.check!
     vmap = segment_graph(segs)
     minimum, budget = face_estimate(segs, o, vmap)
     if minimum > MAX_FACES
-      return { ok: false, msg: face_limit_message(minimum) }
+      return { ok: false, retry_settings: true, msg: face_limit_message(minimum) }
     end
-    if budget > WARN_N && !silent
+    if budget > WARN_N && !silent && !preview
       response = UI.messagebox("預估最多 #{budget} 個面。請等整批寫入完成。可用一次復原移除輸出。\n要繼續嗎？", MB_OKCANCEL)
       return { ok: false, cancelled: true } unless response == IDOK
     end
 
     request.check!
     r = build(segs, o, vmap, max_faces: MAX_FACES)
-    return { ok: false, msg: face_limit_message(r[:nfaces]) } if r[:exceeded]
+    return { ok: false, retry_settings: true, msg: face_limit_message(r[:nfaces]) } if r[:exceeded]
     return { ok: false, msg: '線段太短或斷面無法成立，請調整線段或斷面尺寸。' } if r[:quads].empty?
+
+    if preview
+      return { ok: true, plan: { sections: r[:segs_n], faces: r[:nfaces], caps: r[:caps].size,
+                                 openings: r[:expected_boundary], note: downgrade_note(r) } }
+    end
 
     write_result(model, r, o, request)
   rescue StandardError => e
@@ -765,6 +801,16 @@ module Tubes
 
   def self.display_measurement(value)
     format('%.3f', value).sub(/\.?0+\z/, '')
+  end
+
+  def self.downgrade_note(geometry)
+    count = geometry[:down].length
+    return if count.zero?
+
+    points = geometry[:downgraded_positions_mm]
+    locations = points.map { |point| "(#{point.map { |value| display_measurement(value) }.join(', ')})" }
+    label = points.length < count ? "前 #{points.length} 處座標" : '接點座標'
+    "有 #{count} 個斜接無法密合，改成平切。#{label}（mm）#{locations.join('、')}。"
   end
 
   def self.size_label(o)
@@ -792,17 +838,34 @@ module Tubes
     raise ArgumentError, "請重新選擇#{label}。"
   end
 
+  def self.profile_size(value, label)
+    if defined?(Length) && value.is_a?(Length)
+      value = to_mm(value)
+    elsif value.is_a?(String) && (measurement = LENGTH_INPUT.match(value.strip))
+      scale = LENGTH_UNITS.fetch((measurement[2] || 'mm').downcase)
+      value = Float(measurement[1].tr(',', '.')) * scale
+    end
+    number(value, label, MIN_MM..MAX_MM)
+  end
+
   def self.sanitize(opts)
     raise ArgumentError, '管件設定格式不正確。' unless opts.is_a?(Hash)
 
     options = DEF.merge(opts)
-    sa = number(options[:size_a], '斷面尺寸 A（mm）', MIN_MM..MAX_MM)
-    sb = number(options[:size_b], '斷面尺寸 B（mm）', MIN_MM..MAX_MM)
+    shape = mode(options[:shape], SHAPE_MODES, '斷面形狀')
+    sa = profile_size(options[:size_a], '斷面尺寸 A（mm）')
+    sb = profile_size(options[:size_b], '斷面尺寸 B（mm）')
     rotation = number(options[:rot], '斷面旋轉（度）', -360.0..360.0)
     segments = number(options[:segs], '圓形分段數', MIN_SEG..MAX_SEG)
     raise ArgumentError, '圓形分段數必須是整數。' unless segments == segments.to_i
 
-    { shape: mode(options[:shape], SHAPE_MODES, '斷面形狀'),
+    weld_mm = to_mm(KEYQ)
+    if shape == :circle && sa * Math.sin(Math::PI / segments) < weld_mm
+      maximum = (Math::PI / Math.asin(weld_mm / sa)).floor
+      raise ArgumentError, format('圓形弦長小於 %.4f mm 的併點容差。此直徑最多 %d 段，請減少分段或增大直徑。', weld_mm, maximum)
+    end
+
+    { shape: shape,
       size_a: mm(sa), size_b: mm(sb), size_a_mm: sa, size_b_mm: sb,
       rot: rotation, segs: segments.to_i,
       align: mode(options[:align], ALIGN_MODES, '斷面方向'),
@@ -845,30 +908,71 @@ module Tubes
     StudioX4.done_text(head, notes, r[:fails])
   end
 
+  def self.preference_values(options)
+    options.slice(*DEF.keys).merge(size_a: options[:size_a_mm], size_b: options[:size_b_mm])
+  end
+
+  def self.saved_settings
+    return @last if @last
+
+    stored = JSON.parse(Sketchup.read_default(PREFERENCES, 'last_options', '{}'))
+    return DEF unless stored.is_a?(Hash)
+
+    opts = FIELDS.each_with_object({}) do |(key, _, choices), result|
+      name = key.to_s
+      next unless stored.key?(name)
+
+      value = stored.fetch(name)
+      result[key] = choices ? choices.map(&:first).find { |choice| choice.to_s == value } : value
+    end
+    preference_values(sanitize(opts))
+  rescue JSON::ParserError, ArgumentError, TypeError, IOError, SystemCallError
+    DEF
+  end
+
+  def self.remember_settings(options)
+    @last = preference_values(options)
+    Sketchup.write_default(PREFERENCES, 'last_options', JSON.generate(@last)) != false
+  rescue StandardError
+    false
+  end
+
   def self.prompt
     model = Sketchup.active_model
     return unless model
 
-    request = ConversionRequest.new(model, model.selection)
+    request = ConversionRequest.new(model, model.selection, watch_selection: true)
     request.watch
     request.check_sources!
     segments = collect_segments(request.selection)
     if segments.empty?
       StudioX4.need_selection(TOOLNAME,
-        "• 選取直線、曲線或網狀中心線。\n" \
+        "• 選取原始直線、曲線或網狀中心線。\n" \
         '• 也可選取含有中心線的群組或元件。')
       return
     end
 
-    saved = @last || DEF
-    captions = FIELDS.map { |_, caption, _| caption }
-    defaults = FIELDS.map { |key, _, choices| choices ? choices.to_h.fetch(saved[key]) : saved[key] }
-    lists = FIELDS.map { |_, _, choices| choices ? choices.map(&:last).join('|') : '' }
+    saved = saved_settings
+    captions = FIELDS.map { |_, caption, _| caption } + ['動作']
+    defaults = FIELDS.map do |key, _, choices|
+      value = saved.fetch(key)
+      if choices
+        choices.to_h.fetch(value)
+      elsif %i[size_a size_b].include?(key)
+        value.to_s
+      else
+        value
+      end
+    end + [CREATE_ACTION]
+    lists = FIELDS.map { |_, _, choices| choices ? choices.map(&:last).join('|') : '' } +
+            [[CREATE_ACTION, PLAN_ACTION].join('|')]
     title = StudioX4.title(TOOLNAME, VERSION, "已選 #{segments.length} 段中心線")
     loop do
       entered = UI.inputbox(captions, defaults, lists, title)
       return unless entered
 
+      preview = entered[FIELDS.length] == PLAN_ACTION
+      defaults = entered.first(FIELDS.length) + [preview ? PLAN_ACTION : CREATE_ACTION]
       opts = FIELDS.zip(entered).map do |(key, _, choices), value|
         [key, choices ? choices.to_h.key(value) : value]
       end.to_h
@@ -876,20 +980,30 @@ module Tubes
         options = sanitize(opts)
       rescue ArgumentError => e
         StudioX4.say_error(TOOLNAME, e.message)
-        defaults = entered
         next
       end
 
-      result = apply_segments(model, segments, options, request: request)
-      return if result[:cancelled]
+      result = apply_segments(model, segments, options, request: request, preview: preview)
+      next if result[:cancelled]
 
       unless result[:ok]
         StudioX4.say_error(TOOLNAME, result[:msg])
+        next if result[:retry_settings]
+
         return
       end
 
-      @last = opts.merge(size_a: options[:size_a_mm], size_b: options[:size_b_mm],
-                         rot: options[:rot], segs: options[:segs])
+      if preview
+        plan = result.fetch(:plan)
+        message = "預計轉換 #{plan[:sections]} 段中心線，建立 #{plan[:faces]} 個面。\n" \
+                  "管端封口 #{plan[:caps]} 個，#{plan[:openings]} 條開口邊。尚未寫入模型。"
+        message += "\n#{plan[:note]}" if plan[:note]
+        StudioX4.say(TOOLNAME, message)
+        defaults[-1] = CREATE_ACTION
+        next
+      end
+
+      result[:notes] << '未能儲存下次開啟 SketchUp 時的預設值。' unless remember_settings(options)
       StudioX4.say(TOOLNAME, result_text(result))
       return
     end

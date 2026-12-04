@@ -81,6 +81,8 @@ module StudioX4
         axial_edges = Hash.new(0)
         tangent = false
         polygons.each do |poly|
+          origin = poly.first
+          nx = ny = nz = perimeter = 0.0
           poly.each_with_index do |point, i|
             other = poly[(i + 1) % poly.length]
             if point[0] == other[0] && point[1] == other[1] && (point[2] - other[2]).abs > EPS
@@ -88,9 +90,20 @@ module StudioX4
               axial_edges[edge] += 1
               tangent = true if axial_edges[edge] > 2
             end
-            # Include the short edges and the altitude of narrow cross sections.
             length = Math.sqrt((point[0]-other[0])**2 + (point[1]-other[1])**2 + (point[2]-other[2])**2)
             @detail_size = length if length > EPS && length < @detail_size
+            perimeter += length
+            ax, ay, az = point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]
+            bx, by, bz = other[0] - origin[0], other[1] - origin[1], other[2] - origin[2]
+            nx += ay * bz - az * by
+            ny += az * bx - ax * bz
+            nz += ax * by - ay * bx
+          end
+          # Long edges can enclose a thin face. Twice the area divided by
+          # perimeter gives a conservative width for the writer's scaling.
+          if perimeter > EPS
+            narrow = Math.sqrt(nx * nx + ny * ny + nz * nz) / perimeter
+            @detail_size = narrow if narrow > EPS && narrow < @detail_size
           end
         end
         # A hole or notch touching a row end can create a four-face edge.

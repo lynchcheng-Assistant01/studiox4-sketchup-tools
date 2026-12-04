@@ -12,7 +12,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 module StudioX4
 module Fillet
 
-  VERSION    = '2.5.2'
+  VERSION    = '2.5.4'
   TOOLNAME   = 'X4圓角倒角系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -23,12 +23,16 @@ module Fillet
   MAX_MM  = 100_000.0
   MIN_SEG = 1
   MAX_SEG = 96
+  AUTO_SEGMENT_LABEL = '自動'
+  ARC_TOLERANCE_MM = 0.1
 
   PREFERENCES = 'StudioX4_Fillet'
   KIND_MODES = {
     fillet: '圓角（圓弧）',
     chamfer: '倒角（斜切面）'
   }.freeze
+  APPLY_ACTION = '套用'
+  CHECK_ACTION = '預先檢查'
 
   def self.dbg=(pr); @dbg = pr; end
   def self.dbg(m); @dbg.call(m) if @dbg; end
@@ -49,6 +53,13 @@ module Fillet
     raise ArgumentError, '請選圓角或倒角' unless KIND_MODES.key?(kind)
 
     input = opts[:size].to_s.strip
+    if (dimension = /\A([RD])\s*(?=[-+.\d])/i.match(input))
+      prefix = dimension[1].upcase
+      expected = kind == :fillet ? 'R' : 'D'
+      raise ArgumentError, "標註 #{prefix} 與目前方式不符。圓角請用 R，倒角請用 D。" if prefix != expected
+
+      input = dimension.post_match
+    end
     size = if defined?(Length) && opts[:size].is_a?(Length)
              to_mm(opts[:size])
            elsif input.match?(/\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\z/i)
@@ -62,12 +73,25 @@ module Fillet
       raise ArgumentError, "尺寸請輸入 #{MIN_MM} 至 #{MAX_MM.to_i} mm，例如 25、2.5 cm 或 1\"。"
     end
 
-    segments = kind == :chamfer ? 1 : Float(opts[:segs].to_s, exception: false)
+    segment_input = opts[:segs].to_s.strip
+    automatic = kind == :fillet && [AUTO_SEGMENT_LABEL, 'auto'].include?(segment_input.downcase)
+    segments = if kind == :chamfer
+                 1
+               elsif automatic
+                 step = 2.0 * Math.acos(1.0 - ARC_TOLERANCE_MM / size)
+                 count = [(Math::PI / step).ceil, 2].max
+                 if count > MAX_SEG
+                   raise ArgumentError, "此半徑的自動分段超過 #{MAX_SEG}。請改填分段數或調小半徑。"
+                 end
+                 count
+               else
+                 Float(segment_input, exception: false)
+               end
     unless segments && segments.finite? && segments.between?(MIN_SEG, MAX_SEG) && segments == segments.to_i
-      raise ArgumentError, "圓弧分段須為 #{MIN_SEG} 至 #{MAX_SEG} 之間的整數。"
+      raise ArgumentError, "圓弧分段須為 #{MIN_SEG} 至 #{MAX_SEG} 之間的整數，或填「自動」。"
     end
     segments = segments.to_i
-    { kind: kind, size: mm(size), segs: segments, size_mm: size, segs_n: segments }
+    { kind: kind, size: mm(size), segs: segments, size_mm: size, segs_n: segments, automatic_segments: automatic }
   end
 
   # ============================ 數位戳印 ============================
@@ -118,6 +142,20 @@ module Fillet
   end
 
   # ============================ 立體（3D）UI ============================
+  def self.selection_signature(model)
+    model.selection.to_a.select(&:valid?).map(&:entityID).sort
+  end
+
+  def self.save_settings(settings)
+    values = { 'kind' => settings[:kind].to_s, 'size_mm' => settings[:size_mm].to_s }
+    if settings[:kind] == :fillet
+      values['segments'] = settings[:automatic_segments] ? AUTO_SEGMENT_LABEL : settings[:segs].to_s
+    end
+    values.all? { |key, value| Sketchup.write_default(PREFERENCES, key, value) != false }
+  rescue StandardError
+    false
+  end
+
   def self.selected_geometry(model)
     selected = model.selection.to_a.select(&:valid?)
     edges = selected.grep(Sketchup::Edge)
@@ -134,6 +172,7 @@ module Fillet
       return topology[:ok] ? source : topology
     end
 
+    edges = faces.first.outer_loop.edges if edges.empty? && faces.length == 1
     return { ok: false, no_selection: true } if edges.empty?
     first_face = edges.first.faces.first
     return { ok: false, msg: '選取包含未連到實體的邊。' } unless first_face
@@ -152,12 +191,14 @@ module Fillet
   def self.prompt_solid
     model = Sketchup.active_model
     editing_path = Array(model.active_path)
+    selection = selection_signature(model)
     source = selected_geometry(model)
     unless source[:ok]
       if source[:no_selection]
         StudioX4.need_selection(TOOLNAME,
           "• 選一個封閉的實體群組或元件，處理它的所有稜線。\n" \
-          "• 只處理部分稜線時，請直接選取同一個實體上的邊。")
+          "• 選取一個面可處理它的外緣。\n" \
+          "• 只處理指定稜線時，請直接選取同一個實體上的邊。")
       else
         StudioX4.say_error(TOOLNAME, source[:msg])
       end
@@ -167,16 +208,17 @@ module Fillet
     last_kind = Sketchup.read_default(PREFERENCES, 'kind', 'fillet')
     label = KIND_MODES.fetch(last_kind.to_s.to_sym, KIND_MODES[:fillet])
     defaults = [label, Sketchup.read_default(PREFERENCES, 'size_mm', '100').to_s,
-                Sketchup.read_default(PREFERENCES, 'segments', '8').to_s]
+                Sketchup.read_default(PREFERENCES, 'segments', '8').to_s, APPLY_ACTION]
     title = StudioX4.title(TOOLNAME, VERSION, "實體 #{source[:faces].length} 個面／選了 #{source[:edges].length} 條邊")
     loop do
       response = UI.inputbox(
-        ['方式', '圓角半徑 R／倒角偏移 D（預設 mm）', '整數分段（僅圓角適用）'],
-        defaults, [KIND_MODES.values.join('|'), '', ''], title
+        ['方式', '圓角半徑／倒角偏移（mm，可輸入 R25 或 D25）', '圓角分段（整數，或填「自動」）', '動作'],
+        defaults, [KIND_MODES.values.join('|'), '', '', [APPLY_ACTION, CHECK_ACTION].join('|')], title
       )
       return unless response
 
-      defaults = response
+      check_only = response[3] == CHECK_ACTION
+      defaults = response.first(3) + [check_only ? CHECK_ACTION : APPLY_ACTION]
       opts = { kind: KIND_MODES.key(response[0]), size: response[1], segs: response[2] }
       begin
         sanitize(opts)
@@ -188,7 +230,12 @@ module Fillet
         StudioX4.say_error(TOOLNAME, '模型或編輯範圍已切換，請重新選取實體。')
         return
       end
-      result = Solid.apply(source[:faces], source[:edges], opts, target: source[:target])
+      unless selection_signature(model) == selection
+        StudioX4.say_error(TOOLNAME, '選取已改變，請重新開啟圓角倒角。')
+        return
+      end
+      result = Solid.apply(source[:faces], source[:edges], opts, target: source[:target],
+                           preview: check_only, selection: selection)
       next if result[:cancelled]
       unless result[:ok]
         StudioX4.say_error(TOOLNAME, result[:msg])
@@ -198,10 +245,15 @@ module Fillet
       end
 
       settings = result[:settings]
-      Sketchup.write_default(PREFERENCES, 'kind', settings[:kind].to_s)
-      Sketchup.write_default(PREFERENCES, 'size_mm', settings[:size_mm].to_s)
-      Sketchup.write_default(PREFERENCES, 'segments', settings[:segs].to_s) if settings[:kind] == :fillet
+      if check_only
+        defaults[3] = APPLY_ACTION
+        segments = settings[:kind] == :fillet ? "圓弧採 #{settings[:segs]} 段。\n" : ''
+        StudioX4.say(TOOLNAME, "預計處理 #{result[:edges]} 條稜線並產生 #{result[:faces_made]} 個面。\n" \
+                               "#{segments}尚未寫入模型。可調整設定或選擇套用。")
+        next
+      end
       notes = []
+      notes << '未能儲存下次的預設參數。' unless save_settings(settings)
       notes << "#{result[:approx]} 個轉角採用近似補面。" if result[:approx].positive?
       notes << "#{result[:skipped]} 條共平面邊未處理。" if result[:skipped].positive?
       total = "已處理 #{result[:edges]} 條稜線、#{result[:corners]} 個轉角，產生 #{result[:faces_made]} 個面。\n" \

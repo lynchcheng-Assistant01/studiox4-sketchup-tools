@@ -60,4 +60,13 @@ class SectionMeshTest < Minitest::Test
     polys = mesh.row(30, [[0,0],[5,5],[5,15],[0,10]])
     check_closed(polys, 60*50)
   end
+
+  def test_nearly_collinear_outline_survives_and_reports_submillimetric_detail
+    mesh = Mesh.new([[[0.0, 0.0], [500.0, 0.02005], [1000.0, 0.04]]])
+    section = [[0, 0], [1, 0], [1, 0.04], [0, 0.04]]
+    polygons = mesh.row(0, section)
+
+    check_closed(polygons, 0.025)
+    assert_operator mesh.detail_size, :<, 0.0001
+  end
 end
