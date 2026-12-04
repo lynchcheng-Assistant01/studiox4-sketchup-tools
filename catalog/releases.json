@@ -2,96 +2,96 @@
   "schema": 1,
   "releases": {
     "lynchcheng-Assistant01/studiox4-sketchup-tools": {
-      "tag_name": "v2026.12.3.2",
+      "tag_name": "v2026.12.4",
       "draft": false,
       "prerelease": false,
-      "body": "# StudioX4 Plugins v2026.12.3.2\n\n- 從 **Extensions → StudioX4 → Plugins** 啟動、安裝或更新全部十款外掛。Renderer 排第一。\n- 開啟目錄時讀取一份官方版本清單，降低未登入 GitHub API 額度耗盡造成的查版失敗。\n- 已安裝工具的功能在同一頁面與原生工具列可用，未安裝的項目各自提供安裝按鈕。\n- 舊目錄顯示 403 時，用擴充功能管理員安裝任一新版 RBZ，然後儲存模型並重開 SketchUp。\n",
+      "body": "# StudioX4 SketchUp 建模外掛 v2026.12.4\n\n八款建模外掛各提供一份獨立 RBZ。可從 SketchUp 的「擴充功能 → StudioX4 → Plugins」逐款啟動、安裝及更新。\n\n## 本次改進\n\n- **圓角倒角 2.5.4** 支援選取單一面處理外輪廓，可用 R 或 D 輸入尺寸，並依半徑自動決定分段。設定後可先核對，建模前會再次確認選取與縮放。\n- **格柵／百葉 2.4.4** 接受帶公制單位與度數的輸入。可先試算列數、中心距與按列距計算的投影空隙，也可從既有格柵群組帶入尺寸。改進洞口尖點和細長斜裁切的處理。\n- **線轉管 1.4.4** 支援公制與英制尺寸，可先核對端部開口或封口。改進短管與接近共線的接點，改用平切時會提供可定位的座標。\n- **X4 Shell 1.0.4** 可在預覽中切換接合方式與聚焦結果。近似預覽會顯示量測厚度和最大偏差，寫入遇到失敗時會保留原預覽。\n- **X4 Slicer 1.0.4** 可依母體 X 軸排列肋架，檢查母體封閉性，並直接從工具列匯出含互插件號、開槽深度及槽寬的 CSV。\n- **X4 Bezier Line 1.0.4** 支援精確放點、封閉曲線與量測變形後的長度。可建立保留控制點的副本，並在參數中點分割曲線、維持原形狀。\n- **X4 Material Replacer 1.0.4** 可搜尋材質、預查取代數量，再指定正面、背面或兩側。圓柱與球面投影可選 X、Y 或 Z 軸。\n- **X4 Solid Inspector 1.0.4** 可從多選摘要定位開口，逐一查看外殼，並回到原本的視角。已確認朝內的外殼可一次翻面，完整摘要可複製。\n\n## 安裝與驗證\n\n已使用 Plugins 時，按「檢查更新」後逐款選擇。第一次安裝可用 SketchUp 的「擴充功能管理員 → 安裝擴充功能」選取 RBZ。安裝後儲存模型並重新開啟 SketchUp。\n\n本批功能在 macOS SketchUp 2027.0.300 完成整合安裝、重開載入、工具列與模型回歸。Windows x64 Ruby 封裝語法已在 Wine 中核對。Windows 桌面操作待實機驗證。\n\n同批另有獨立下載。 [面磁磚分割 v1.12.4](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.12.4) · [X4 Renderer v3.13](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.13)\n",
       "assets": [
         {
-          "name": "studiox4-fillet-v2.5.2.rbz",
+          "name": "studiox4-fillet-v2.5.4.rbz",
           "state": "uploaded",
-          "size": 51580,
-          "digest": "sha256:011a71e6d32ad8564264554cb46aa94b37a52530a558e4119fe8f7706790c60a",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/studiox4-fillet-v2.5.2.rbz"
+          "size": 52859,
+          "digest": "sha256:ba228717a599cd87cf2b5c0f1005309f150de1d52432982ef04112af3440ca35",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/studiox4-fillet-v2.5.4.rbz"
         },
         {
-          "name": "studiox4-louvres-v2.4.2.rbz",
+          "name": "studiox4-louvres-v2.4.4.rbz",
           "state": "uploaded",
-          "size": 42221,
-          "digest": "sha256:e8d0a460f7a61bfa8a5832b06234fba7d4831589ddbfe4fe9f2099118a0ba93f",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/studiox4-louvres-v2.4.2.rbz"
+          "size": 43983,
+          "digest": "sha256:74756c1f5d7399a57b1cb3de9fd797902f9a27392a1a59f10ef587b80c0a5144",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/studiox4-louvres-v2.4.4.rbz"
         },
         {
-          "name": "studiox4-tubes-v1.4.2.rbz",
+          "name": "studiox4-tubes-v1.4.4.rbz",
           "state": "uploaded",
-          "size": 43624,
-          "digest": "sha256:465f7ddaaf6fc082d91618c419b70121fa221bb2216d3e0c0f752364c9b9ff64",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/studiox4-tubes-v1.4.2.rbz"
+          "size": 45438,
+          "digest": "sha256:d36ccb4366ca89ec4922ca2176d1ef7d443f98b06b023436cd05ed9927fce670",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/studiox4-tubes-v1.4.4.rbz"
         },
         {
-          "name": "x4-shell-v1.0.2.rbz",
+          "name": "x4-shell-v1.0.4.rbz",
           "state": "uploaded",
-          "size": 39641,
-          "digest": "sha256:d71440ed217682500dc86053cbb9c05a2eb01998a08ac0aaf334802551e658da",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/x4-shell-v1.0.2.rbz"
+          "size": 40975,
+          "digest": "sha256:df0ecc9fe15009f9145485cb0f096f77b7d964af317f68ab02fead3014ec8abf",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/x4-shell-v1.0.4.rbz"
         },
         {
-          "name": "x4-slicer-v1.0.2.rbz",
+          "name": "x4-slicer-v1.0.4.rbz",
           "state": "uploaded",
-          "size": 48910,
-          "digest": "sha256:5c5a1024a55cae0c637279c98824834a08ac77354c4cbc2b67c57d6d6eea7e57",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/x4-slicer-v1.0.2.rbz"
+          "size": 53642,
+          "digest": "sha256:953e604beec272553a49867426c7c014ba3b9f833a10117000fa7128c73eb4e4",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/x4-slicer-v1.0.4.rbz"
         },
         {
-          "name": "x4-bezier-line-v1.0.2.rbz",
+          "name": "x4-bezier-line-v1.0.4.rbz",
           "state": "uploaded",
-          "size": 39044,
-          "digest": "sha256:d28b1e4582e3e50dbeb54c4eb2efb456c6cd98db30680b52c06905da59f66ead",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/x4-bezier-line-v1.0.2.rbz"
+          "size": 41608,
+          "digest": "sha256:2bb9a62535b5c667803e124f6057d7e64acb42162d300e8e5fb74fd5edd32e82",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/x4-bezier-line-v1.0.4.rbz"
         },
         {
-          "name": "x4-material-replacer-v1.0.2.rbz",
+          "name": "x4-material-replacer-v1.0.4.rbz",
           "state": "uploaded",
-          "size": 43710,
-          "digest": "sha256:1c039d96e0650db0f6bbab99236add38b1e8c258994cfd8ad18c08ee5b66a630",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/x4-material-replacer-v1.0.2.rbz"
+          "size": 46073,
+          "digest": "sha256:3377b1898da4b6567e05e361e34766de3a6304e85c9a622c864404e4b291606a",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/x4-material-replacer-v1.0.4.rbz"
         },
         {
-          "name": "x4-solid-inspector-v1.0.2.rbz",
+          "name": "x4-solid-inspector-v1.0.4.rbz",
           "state": "uploaded",
-          "size": 45036,
-          "digest": "sha256:a24dead4e8be72fa473ef1439c0417fbf91f1a311616468052d3ca661a4e0be3",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.3.2/x4-solid-inspector-v1.0.2.rbz"
+          "size": 47667,
+          "digest": "sha256:15f76c55190b32b780da5ea629445d3a05f73af9d7183b3baa1de5d77f7b0b77",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.4/x4-solid-inspector-v1.0.4.rbz"
         }
       ]
     },
     "lynchcheng-Assistant01/studiox4-face-tiles": {
-      "tag_name": "v1.12.2",
+      "tag_name": "v1.12.4",
       "draft": false,
       "prerelease": false,
-      "body": "# X4 面磁磚分割 v1.12.2\n\n從 **Extensions → StudioX4 → Plugins** 啟動面磁磚分割，或安裝及更新其他 StudioX4 工具。新版透過一份共用版本清單查版，Renderer 在目錄第一位。更新後請儲存模型並重開 SketchUp。\n",
+      "body": "# X4 面磁磚分割 v1.12.4\n\n- 尺寸可以直接輸入 `600`、`60cm` 或 `0.6m`。下次開啟 SketchUp 會帶入上次確認的尺寸及排列。\n- 放樣起點選錯時，可用右鍵重選。方形面遇到等長外邊時，自動放樣會使用固定方向。\n- 有共線分段的矩形可使用矩形裁切，洞口仍保留。凸角中斷時，收邊沿實際相接的各段生成。\n- 摘要分別列出地板、牆面、天花及略過的碎格。整批無法排磚時會選出可檢查的來源面。若確認尺寸時切換了模型或編輯群組，工具會提示重新選面。\n\n從「擴充功能 → StudioX4 → Plugins」檢查更新，也可從這一頁下載 `studiox4-face-tiles-v1.12.4.rbz` 並由「擴充功能管理員」安裝。儲存模型並重新開啟 SketchUp 後即可使用。\n\n本批功能已在 macOS SketchUp 2027.0.300 完成整合安裝與重開載入驗證。分段矩形、洞口和收邊另有離線幾何回歸。Windows 桌面操作待實機驗證。 [非商業使用條款](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/blob/v1.12.4/LICENSE.txt)\n",
       "assets": [
         {
-          "name": "studiox4-face-tiles-v1.12.2.rbz",
+          "name": "studiox4-face-tiles-v1.12.4.rbz",
           "state": "uploaded",
-          "size": 56175,
-          "digest": "sha256:6f8fd42d2163a7d6b3e121e3db3115f7d0fdcf11dccc507da3b053293c312de1",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.12.2/studiox4-face-tiles-v1.12.2.rbz"
+          "size": 57825,
+          "digest": "sha256:d8e9d3ce00c3dd256a76b7be0b7dfb1bf69a58396a9d360b9974c7ed75dacb29",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.12.4/studiox4-face-tiles-v1.12.4.rbz"
         }
       ]
     },
     "lynchcheng-Assistant01/studiox4-render-downloads": {
-      "tag_name": "v3.11",
+      "tag_name": "v3.13",
       "draft": false,
       "prerelease": false,
-      "body": "# X4 Renderer v3.11\n\nRenderer 排在 **Extensions → StudioX4 → Plugins** 第一列，頁內可以啟動 Render 和材質 ID 預覽。面板的 **外掛目錄** 按鈕也會開啟同一頁面。十款外掛共用一份版本清單，並支援單獨安裝和更新。\n",
+      "body": "# X4 Renderer v3.13\n\n- 在同一台電腦為最近完成正式渲染的三個模型，各留一組最近成圖。另存視窗開啟時，保留當下選中的成圖和線稿。\n- 材質 ID 圖例可依名稱或編號搜尋。局部重繪可復原遮罩，對照原圖時也可點成圖側的幾何提示並放大。\n- 可讓下一次單張擷取略過已存的材質與光色基準。擷取時會核對貼材質圖與線稿的尺寸，完成時會確認本次是否已寫入新的 PNG。\n- 批次報告寫入失敗可單獨重存。工作室設定暫時無法讀取時，面板提供重試。\n\n已使用 Plugins 時，從 Renderer 頂端的「Plugins」或 SketchUp 的「擴充功能 → StudioX4 → Plugins」檢查更新。也可用擴充功能管理員安裝 `StudioX4-OpenAI-Render-3.13-mac-windows.rbz`，儲存模型後重開 SketchUp。\n\n此安裝包含 Apple Silicon、Intel Mac 和 Windows x64 輔助程式。本批功能在 macOS SketchUp 2027.0.300 核對整合載入及面板，另以既有 macOS 輔助程式驗證本機輸出。Windows 桌面操作與本版正式付費出圖待驗證。\n",
       "assets": [
         {
-          "name": "StudioX4-OpenAI-Render-3.11-mac-windows.rbz",
+          "name": "StudioX4-OpenAI-Render-3.13-mac-windows.rbz",
           "state": "uploaded",
-          "size": 6658704,
-          "digest": "sha256:d6781b3a495a679dae30771476bdfa4a266e87d7a5e675184480cddbfdb8531b",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.11/StudioX4-OpenAI-Render-3.11-mac-windows.rbz"
+          "size": 6660693,
+          "digest": "sha256:c0eb056bcd6c54eb20dc133477085670461796a46723faac2aa660eb702bab4f",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.13/StudioX4-OpenAI-Render-3.13-mac-windows.rbz"
         }
       ]
     }
