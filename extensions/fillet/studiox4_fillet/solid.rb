@@ -375,8 +375,8 @@ module Solid
       c, res = cr
       # n≥4 時最小平方解通常不會剛好距離每個面都是 R；殘差大就代表「這個角沒有滾球解」
       if fs.length > 3 && res > o[:size] * 0.25
-        bad << [v, format('接了 %d 個面且各面夾角差太多（滾球對不上，誤差 %.1f mm）', fs.length,
-                          to_mm(res))]
+        bad << [v, format('接了 %d 個面且各面夾角差太多（滾球對不上，誤差 %.2f cm）', fs.length,
+                          to_mm(res) / 10.0)]
         next
       end
       cen[vid]   = c

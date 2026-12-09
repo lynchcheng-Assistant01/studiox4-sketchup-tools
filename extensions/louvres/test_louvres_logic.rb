@@ -241,7 +241,7 @@ class LouvresLogicTest < Minitest::Test
     items = FaceSelection.new([face, :unrelated_edge])
     model.define_singleton_method(:selection) { items }
     plan = Struct.new(:rows).new(0)
-    values = [LV::DIR_MODES.first.last, 0, 20, 40, 20, 0,
+    values = [LV::DIR_MODES.first.last, 0, 2, 4, 2, 0,
               LV::SIDE_MODES.first.last, LV::ALIGN_MODES.first.last]
     errors = []
     Sketchup.stub(:active_model, model) do
@@ -253,7 +253,7 @@ class LouvresLogicTest < Minitest::Test
     end
     assert_equal [face], model.selection
     assert_equal [0, 0], [model.commits, model.aborts]
-    assert_match(/至少需要 20 mm/, errors.last)
+    assert_match(/至少需要 2 cm/, errors.last)
     assert_match(/已選取 1 個面/, errors.last)
   end
 
@@ -292,7 +292,7 @@ class LouvresLogicTest < Minitest::Test
       face.define_singleton_method(name) { roof.public_send(name) }
     end
     model.define_singleton_method(:selection) { [face] }
-    chosen = [LV::DIR_MODES.first.last, 0, 20, 40, 20, 0,
+    chosen = [LV::DIR_MODES.first.last, 0, 2, 4, 2, 0,
               LV::SIDE_MODES.first.last, LV::ALIGN_MODES.first.last, '只檢查列數']
     dialogs = [chosen, false]
     defaults = []
@@ -309,7 +309,7 @@ class LouvresLogicTest < Minitest::Test
 
     assert_equal [0, 0, 0], [model.groups, model.commits, model.aborts]
     assert_match(/預計 5 列/, summaries.last)
-    assert_match(/中心距 40 mm/, summaries.last)
+    assert_match(/中心距 4 cm/, summaries.last)
     assert_equal 2, defaults.size
     assert_equal '產生實體', defaults.last.last
   end
@@ -386,7 +386,7 @@ class LouvresLogicTest < Minitest::Test
     Sketchup.stub(:active_model, model) { UI.stub(:inputbox, dialog) { LV.prompt } }
 
     assert_equal LV::DIR_MODES.last.last, defaults[0]
-    assert_equal %w[12.34567 21.2345 40.4321 0.0499 -21.125], defaults[1, 5]
+    assert_equal %w[12.34567 2.12345 4.04321 0.00499 -21.125], defaults[1, 5]
     assert_equal [LV::SIDE_MODES[1].last, LV::ALIGN_MODES[1].last], defaults[6, 2]
     assert_equal [0, 0], [model.groups, model.commits]
   end
@@ -451,10 +451,16 @@ class LouvresLogicTest < Minitest::Test
     assert_equal 0, model.commits
   end
 
+  def test_bare_centimetres_do_not_change_saved_millimetres_or_angle_units
+    options = LV.sanitize({ width: '2.125', depth: '40 mm', gap: 2, tilt: '15°' }, 'cm')
+    assert_equal [21.25, 40.0, 20.0, 15.0], options.values_at(:width_mm, :depth_mm, :gap_mm, :tilt)
+    assert_equal 2.125, LV.sanitize(width: '2.125')[:width_mm]
+  end
+
   def test_prompt_keeps_last_valid_settings_and_quietly_cancels
     model = TransactionModel.new
     def model.selection; [Sketchup::Face.new(self)]; end
-    fields = [LV::DIR_MODES.first.last, 45.0, 28.0, 40.0, 20.0, 0.0, LV::SIDE_MODES.first.last, '從起點排']
+    fields = [LV::DIR_MODES.first.last, 45.0, 2.8, 4.0, 2.0, 0.0, LV::SIDE_MODES.first.last, '從起點排']
     defaults = []
     dialogs = [fields, fields, fields, false]
     show = lambda do |_labels, current, *_other|
@@ -480,7 +486,7 @@ class LouvresLogicTest < Minitest::Test
       end
     end
     assert_equal ['資料有問題'], errors
-    assert_equal [20.0, 20.0, 20.0, 28.0], defaults.map { |values| values[2].to_f }
+    assert_equal [2.0, 2.0, 2.0, 2.8], defaults.map { |values| values[2].to_f }
     assert_includes summaries.first, '2 列、3 段'
   ensure
     LV.remove_instance_variable(:@last) if LV.instance_variable_defined?(:@last)

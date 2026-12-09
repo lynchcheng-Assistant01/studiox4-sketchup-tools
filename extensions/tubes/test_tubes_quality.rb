@@ -175,17 +175,17 @@ module X4TubesQuality
         selection(model, [edge])
         input = lambda do |captions, defaults, lists, title|
           accepted += 1
-          inputs << { units: captions.grep(/mm/).length, title: title, default_a: defaults[1], list: lists[6] }
+          inputs << { units: captions.grep(/cm/).length, title: title, default_a: defaults[1], list: lists[6] }
           values = defaults.dup
-          values[1] = accepted == 1 ? '錯字' : 63.5
+          values[1] = accepted == 1 ? '錯字' : 6.35
           values
         end
         ui(input: input, message: message) { tool.prompt }
         groups = model.entities.grep(Sketchup::Group)
-        R.expect(accepted == 2 && inputs.first[:default_a] == '50.0' && inputs.first[:units] == 2 &&
+        R.expect(accepted == 2 && inputs.first[:default_a] == '5' && inputs.first[:units] == 2 &&
                  inputs.first[:list].include?('只做斜接'), '應顯示預設、單位和模式，並容許改正尺寸')
-        R.expect(groups.length == 1 && groups.first.name.include?('63.5') &&
-                 messages.any? { |text| text.include?('已轉換 1 段') && text.include?('630.0 mm') } &&
+        R.expect(groups.length == 1 && groups.first.name.include?('6.35 cm') &&
+                 messages.any? { |text| text.include?('已轉換 1 段') && text.include?('63 cm') } &&
                  messages.any? { |text| text.include?('請輸入') }, '需要錯誤提示、正確群組和成功摘要')
         ui(message: message) { tool.prompt }
         R.expect(model.entities.grep(Sketchup::Group) == groups && edge.valid?, '取消輸入不可增加物件')

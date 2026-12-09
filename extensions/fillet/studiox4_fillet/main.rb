@@ -12,7 +12,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'update_entry'))
 module StudioX4
 module Fillet
 
-  VERSION    = '2.5.4'
+  VERSION    = '2.6.0'
   TOOLNAME   = 'X4圓角倒角系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -48,11 +48,11 @@ module Fillet
     Geom::Vector3d.new(v.x / l, v.y / l, v.z / l)
   end
 
-  def self.sanitize(opts)
+  def self.sanitize(opts, default_unit = 'mm')
     kind = opts[:kind]
     raise ArgumentError, '請選圓角或倒角' unless KIND_MODES.key?(kind)
 
-    input = opts[:size].to_s.strip
+    input = opts[:size].to_s.unicode_normalize(:nfkc).strip
     if (dimension = /\A([RD])\s*(?=[-+.\d])/i.match(input))
       prefix = dimension[1].upcase
       expected = kind == :fillet ? 'R' : 'D'
@@ -60,17 +60,20 @@ module Fillet
 
       input = dimension.post_match
     end
+    scale = default_unit == 'cm' ? 10.0 : 1.0
     size = if defined?(Length) && opts[:size].is_a?(Length)
              to_mm(opts[:size])
-           elsif input.match?(/\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\z/i)
-             Float(input, exception: false)
+           elsif input.match?(/\A[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?\z/i)
+             Float(input.tr(',', '.')) * scale
+           elsif (fraction = /\A([+-])?(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)\z/.match(input))
+             quantity = fraction[2].to_i + fraction[3].to_i.fdiv(fraction[4].to_i)
+             (fraction[1] == '-' ? -quantity : quantity) * scale
            elsif !input.empty?
-             input += ' mm' if input.match?(/\A[+-]?\d+,\d+\z/)
              parsed = Sketchup.parse_length(input)
              to_mm(parsed) if parsed
            end
     unless size && size.finite? && size.between?(MIN_MM, MAX_MM)
-      raise ArgumentError, "尺寸請輸入 #{MIN_MM} 至 #{MAX_MM.to_i} mm，例如 25、2.5 cm 或 1\"。"
+      raise ArgumentError, format('尺寸請輸入 %g 至 %g cm，例如 2.5、25 mm 或 1"。', MIN_MM / 10.0, MAX_MM / 10.0)
     end
 
     segment_input = opts[:segs].to_s.strip
@@ -207,12 +210,14 @@ module Fillet
 
     last_kind = Sketchup.read_default(PREFERENCES, 'kind', 'fillet')
     label = KIND_MODES.fetch(last_kind.to_s.to_sym, KIND_MODES[:fillet])
-    defaults = [label, Sketchup.read_default(PREFERENCES, 'size_mm', '100').to_s,
+    saved_mm = Float(Sketchup.read_default(PREFERENCES, 'size_mm', '100'), exception: false)
+    saved_mm = 100.0 unless saved_mm&.between?(MIN_MM, MAX_MM)
+    defaults = [label, format('%.12g', saved_mm / 10.0),
                 Sketchup.read_default(PREFERENCES, 'segments', '8').to_s, APPLY_ACTION]
     title = StudioX4.title(TOOLNAME, VERSION, "實體 #{source[:faces].length} 個面／選了 #{source[:edges].length} 條邊")
     loop do
       response = UI.inputbox(
-        ['方式', '圓角半徑／倒角偏移（mm，可輸入 R25 或 D25）', '圓角分段（整數，或填「自動」）', '動作'],
+        ['方式', '圓角半徑／倒角偏移（cm，可輸入 R2.5 或 D2.5）', '圓角分段（整數，或填「自動」）', '動作'],
         defaults, [KIND_MODES.values.join('|'), '', '', [APPLY_ACTION, CHECK_ACTION].join('|')], title
       )
       return unless response
@@ -221,7 +226,8 @@ module Fillet
       defaults = response.first(3) + [check_only ? CHECK_ACTION : APPLY_ACTION]
       opts = { kind: KIND_MODES.key(response[0]), size: response[1], segs: response[2] }
       begin
-        sanitize(opts)
+        options = sanitize(opts, 'cm')
+        opts[:size] = options[:size_mm]
       rescue ArgumentError => error
         StudioX4.say_error(TOOLNAME, error.message)
         next
@@ -270,8 +276,10 @@ module Fillet
     command = UI::Command.new(label, &action)
     command.tooltip = '圓角倒角'
     command.status_bar_text = '選取實體的邊或整個物件，設定圓角半徑或倒角偏移。'
-    command.small_icon = File.join(__dir__, 'icons', 'fillet_24.png')
-    command.large_icon = File.join(__dir__, 'icons', 'fillet_32.png')
+    icon_path = File.join(__dir__, 'icons', 'fillet.svg')
+    vector = icon_path if Sketchup.version.to_i >= 27 && File.file?(icon_path)
+    command.small_icon = vector || File.join(__dir__, 'icons', 'fillet_24.png')
+    command.large_icon = vector || File.join(__dir__, 'icons', 'fillet_32.png')
     StudioX4.register_plugin_action('fillet', 'launch', label, &action)
 
     @toolbar = UI::Toolbar.new(TOOLNAME)

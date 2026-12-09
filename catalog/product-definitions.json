@@ -1,0 +1,132 @@
+[
+  {
+    "id": "renderer",
+    "name": "X4 Renderer",
+    "registered_name": "StudioX4 OpenAI Render",
+    "loader": "studiox4_openai_render",
+    "repo": "lynchcheng-Assistant01/studiox4-render-downloads",
+    "purpose": "以目前視角與材質生成寫實圖，並疊回 SketchUp 線稿核對。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "face_tiles",
+    "name": "X4面磁磚分割系統",
+    "registered_name": "X4面磁磚分割系統",
+    "loader": "studiox4_face_tiles",
+    "repo": "lynchcheng-Assistant01/studiox4-face-tiles",
+    "purpose": "為地板、牆面與天花放樣，生成磁磚與轉角收邊。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "fillet",
+    "name": "X4圓角倒角系統",
+    "registered_name": "X4圓角倒角系統",
+    "loader": "studiox4_fillet",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "為實體稜線製作圓角或倒角。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "louvres",
+    "name": "X4格柵/百葉系統",
+    "registered_name": "X4格柵/百葉系統",
+    "loader": "studiox4_louvres",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "沿面與開口的輪廓生成可傾斜的格柵葉片。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "tubes",
+    "name": "X4線轉管系統",
+    "registered_name": "X4線轉管系統",
+    "loader": "studiox4_tubes",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "將路徑轉成指定截面的管件，處理轉角與分岔。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "shell",
+    "name": "X4 Shell",
+    "registered_name": "X4 Shell",
+    "loader": "x4_shell",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "為選取的曲面加厚，建立可預覽的封閉殼體。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "slicer",
+    "name": "X4 Slicer",
+    "registered_name": "X4 Slicer",
+    "loader": "x4_slicer",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "從封閉母體產生可交錯組裝的肋板，並輸出排料 DXF。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "bezier_line",
+    "name": "X4 Bezier Line",
+    "registered_name": "X4 Bezier Line",
+    "loader": "x4_bezier_line",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "以控制點繪製 Bézier 曲線，並可調整曲線與分段數。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "material_replacer",
+    "name": "X4 Material Replacer",
+    "registered_name": "X4 Material Replacer",
+    "loader": "x4_material_replacer",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "替換模型材質，或獨立調整選取物件的貼圖定位。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  },
+  {
+    "id": "solid_inspector",
+    "name": "X4 Solid Inspector",
+    "registered_name": "X4 Solid Inspector",
+    "loader": "x4_solid_inspector",
+    "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+    "purpose": "檢查群組與元件的實體問題，定位缺陷並修補開口。",
+    "platforms": [
+      "mac",
+      "windows"
+    ],
+    "min_sketchup": 2017
+  }
+]

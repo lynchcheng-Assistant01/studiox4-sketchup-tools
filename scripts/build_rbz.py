@@ -6,8 +6,9 @@ import re
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CANONICAL_RUNTIME = ROOT / 'extensions/tubes/studiox4_tubes'
 
-UPDATE_FILES = ('update_entry.rb', 'update_service.rb', 'update_panel.rb', 'catalog_24.png', 'catalog_32.png')
+UPDATE_FILES = ('update_entry.rb', 'update_service.rb', 'update_panel.rb', 'catalog.svg', 'catalog_24.png', 'catalog_32.png')
 FAMILY = ('fillet', 'louvres', 'tubes')
 MODELING = ('shell', 'slicer', 'bezier_line', 'material_replacer', 'solid_inspector')
 RESOURCE_TYPES = {'.rb', '.png', '.svg', '.pdf', '.html', '.css', '.js', '.json'}
@@ -20,9 +21,8 @@ def plugin_slug(name):
 
 def sync_updater(runtimes, write=False):
     # The tube runtime owns the catalog copied into each standalone RBZ.
-    canonical = ROOT / 'extensions/tubes/studiox4_tubes'
     for filename in UPDATE_FILES:
-        reference = (canonical / filename).read_bytes()
+        reference = (CANONICAL_RUNTIME / filename).read_bytes()
         for runtime in runtimes:
             target = runtime / filename
             if target.is_file() and target.read_bytes() == reference:
@@ -54,6 +54,9 @@ def package(source, name, output, release_date):
         files[relative.as_posix()] = path
     if name == 'face_tiles':
         files[slug + '/LICENSE.txt'] = source / 'LICENSE.txt'
+    if name == 'console':
+        for filename in UPDATE_FILES:
+            files[f'{slug}/{filename}'] = CANONICAL_RUNTIME / filename
     if len({p.casefold() for p in files}) != len(files):
         raise ValueError(f'{slug}: case-insensitive filename collision')
     destination = output / (slug.replace('_', '-') + '-v' + version[1] + '.rbz')
@@ -76,8 +79,14 @@ if __name__ == '__main__':
     parser.add_argument('--renderer', type=Path, help='Optional renderer source checkout to verify or synchronize before its separate build')
     parser.add_argument('--sync-updater', action='store_true',
                         help='Copy the reference update center into the selected source trees before building')
+    parser.add_argument('--console-only', action='store_true', help='Build the standalone StudioX4 Console RBZ')
     args = parser.parse_args()
+    if args.console_only and (args.face_tiles or args.modeling or args.renderer or args.sync_updater):
+        parser.error('--console-only builds the standalone package directly from the shared source')
     args.output.mkdir(exist_ok=True, parents=True)
+    if args.console_only:
+        print(package(ROOT / 'extensions/console', 'console', args.output, args.date))
+        raise SystemExit(0)
     sources = {name: ROOT / 'extensions' / name for name in FAMILY}
     if args.face_tiles:
         sources['face_tiles'] = args.face_tiles

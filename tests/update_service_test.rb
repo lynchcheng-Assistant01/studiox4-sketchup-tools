@@ -9,10 +9,27 @@ module UI
   def self.stop_timer(*) end
 end
 
+module Sketchup
+  def self.platform
+    :platform_osx
+  end
+
+  def self.version
+    '27.0.300'
+  end
+
+  def self.extensions
+    []
+  end
+
+  def self.find_support_file(*) end
+end
+
 class ModelingUpdateServiceTest < Minitest::Test
-  Service = StudioX4::ExtensionCatalogV4::Service
+  Service = StudioX4::ExtensionConsole::Service
   OWNER = 'lynchcheng-Assistant01'
-  CATALOG_URL = "https://raw.githubusercontent.com/#{OWNER}/studiox4-sketchup-tools/main/catalog/releases.json"
+  CATALOG_URL = "https://raw.githubusercontent.com/#{OWNER}/studiox4-sketchup-tools/main/catalog/console-v2.json"
+  LEGACY_CATALOG_URL = "https://raw.githubusercontent.com/#{OWNER}/studiox4-sketchup-tools/main/catalog/releases.json"
   TILES_REPO = "#{OWNER}/studiox4-face-tiles"
   FAMILY_REPO = "#{OWNER}/studiox4-sketchup-tools"
   FAMILY_TAG = 'v2026.12.3.2'
@@ -31,6 +48,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     'solid_inspector' => 'x4-solid-inspector-v1.0.2.rbz'
   }.freeze
   CATALOG_VERSIONS = %w[3.11 1.12.2 2.5.2 2.4.2 1.4.2 1.0.2 1.0.2 1.0.2 1.0.2 1.0.2].freeze
+  PRODUCT_DEFINITIONS = File.read(File.expand_path('../catalog/product-definitions.json', __dir__)).freeze
   BYTES = 'verified binary update'.b.freeze
 
   class Fixture < Service
@@ -64,6 +82,7 @@ class ModelingUpdateServiceTest < Minitest::Test
     @inventory = { 'face_tiles' => loaded('1.9.99'), 'fillet' => loaded('2.3.1'),
                    'louvres' => loaded('2.2.0'), 'tubes' => loaded('1.2.2') }
     @busy = false
+    @warehouse = false
     @published = []
     @on_publish = nil
     @inventory_error = false
@@ -76,7 +95,7 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def make_service
     inventory = -> { raise 'inventory unavailable' if @inventory_error; @inventory }
-    Fixture.new(inventory: inventory, busy: -> { @busy },
+    Fixture.new(inventory: inventory, busy: -> { @busy }, warehouse: -> { @warehouse },
                 publish: -> { @published << @service.state; @on_publish.call if @on_publish })
   end
 
@@ -128,11 +147,15 @@ class ModelingUpdateServiceTest < Minitest::Test
   end
 
   def catalog_request
-    @service.requests.reverse.find { |request| request[:url] == CATALOG_URL }
+    @service.requests.reverse.find { |request| request[:kind] == :catalog }
+  end
+
+  def legacy_catalog(tiles = tiles_release, family = family_release, renderer: renderer_release)
+    { 'schema' => 1, 'releases' => { TILES_REPO => tiles, FAMILY_REPO => family, RENDERER_REPO => renderer } }
   end
 
   def catalog(tiles = tiles_release, family = family_release, renderer: renderer_release)
-    { 'schema' => 1, 'releases' => { TILES_REPO => tiles, FAMILY_REPO => family, RENDERER_REPO => renderer } }
+    legacy_catalog(tiles, family, renderer: renderer).merge('schema' => 2, 'products' => JSON.parse(PRODUCT_DEFINITIONS))
   end
 
   def reply_catalog(tiles = tiles_release, family = family_release, renderer: renderer_release)
@@ -232,12 +255,13 @@ class ModelingUpdateServiceTest < Minitest::Test
     assert @service.check
     failed = catalog_request
     @service.reply(failed, nil, 'GitHub 回應 429，請稍後重新檢查。')
+    @service.reply(catalog_request, nil, 'GitHub 回應 429，請稍後重新檢查。')
     refute @service.state[:checking]
     assert_equal %w[loaded 2.3.1 error], row('fillet').values_at(:presence, :installed, :phase)
     assert_equal %w[loaded 1.9.99 error], row('face_tiles').values_at(:presence, :installed, :phase)
     assert_match(/429/, row('fillet')[:message])
     no_install_requests('face_tiles')
-    assert_equal [CATALOG_URL, CATALOG_URL], @service.requests.map { |request| request[:url] }
+    assert_equal [CATALOG_URL, CATALOG_URL, LEGACY_CATALOG_URL], @service.requests.map { |request| request[:url] }
 
     assert @service.check
     @service.reply(failed, JSON.generate(catalog))
@@ -251,10 +275,10 @@ class ModelingUpdateServiceTest < Minitest::Test
     partial['releases'].delete(RENDERER_REPO)
     wrong_repo = catalog
     wrong_repo['releases']['someone-else/studiox4-render-downloads'] = wrong_repo['releases'].delete(RENDERER_REPO)
-    duplicate_schema_key = JSON.generate(catalog).sub('"schema":1', '"schema":2,"schema":1')
+    duplicate_schema_key = JSON.generate(catalog).sub('"schema":2', '"schema":1,"schema":2')
     duplicate_digest = JSON.generate(catalog).sub('"digest":"sha256:', '"digest":"invalid","digest":"sha256:')
-    wrong_shapes = [partial, wrong_repo, catalog.merge('schema' => 1.0), catalog.merge('schema' => '1'),
-                    catalog.merge('schema' => 2), catalog.merge('releases' => []), catalog.merge('extra' => nil)]
+    wrong_shapes = [partial, wrong_repo, catalog.merge('schema' => 2.0), catalog.merge('schema' => '2'),
+                    catalog.merge('schema' => 1), catalog.merge('releases' => []), catalog.merge('extra' => nil)]
     invalid = ['{bad json', 'null', '[]', duplicate_schema_key, duplicate_digest] +
               wrong_shapes.map { |item| JSON.generate(item) }
     invalid.each do |body|
@@ -373,8 +397,8 @@ class ModelingUpdateServiceTest < Minitest::Test
 
   def test_only_valid_running_version_can_be_updated
     @inventory.replace('fillet' => loaded('2.3.1-beta'), 'other' => loaded('1.0.0'))
-    @service.check
-    assert_empty @service.requests
+    check_catalog
+    assert_equal [CATALOG_URL], @service.requests.map { |request| request[:url] }
     assert_equal %w[unknown loaded unknown unknown], legacy_states(:presence)
     assert_equal 'error', row('fillet')[:phase]
   end
@@ -516,7 +540,8 @@ class ModelingUpdateServiceTest < Minitest::Test
     @inventory_error = true
     assert_equal ['unknown'] * 10, @service.state[:rows].map { |item| item[:presence] }
     no_install_requests('fillet')
-    refute @service.check
+    assert @service.check
+    reply_catalog
     @inventory_error = false
     @inventory['fillet'] = { presence: 'missing', version: '2.3.1' }
     @inventory['tubes'] = 'missing'
@@ -766,6 +791,278 @@ class ModelingUpdateServiceTest < Minitest::Test
     refute make_service.install_locked?('renderer')
   end
 
+  def test_batch_installs_only_selected_eligible_products_in_catalog_order
+    @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
+    @inventory['face_tiles'] = loaded('1.10.2')
+    @inventory['slicer'] = { presence: 'disabled', version: '1.0.2' }
+    assert @service.check
+    reply_catalog(tiles_release, full_family_release)
+
+    assert_respond_to @service, :install_batch
+    refute @service.install_batch([])
+    assert_equal({ phase: 'idle', pending: [], installed: [], failed: [] }, @service.state[:batch])
+    selection = ['shell', 'face_tiles', :fillet, 'fillet', 'slicer', 'unknown']
+    assert @service.install_batch(selection)
+    selection.clear
+    snapshot = @service.state[:batch]
+    snapshot[:pending].first.replace('unselected')
+    snapshot[:pending].clear
+    snapshot[:phase].replace('finished')
+    assert_equal({ phase: 'running', pending: %w[fillet shell], installed: [], failed: [] }, @service.state[:batch])
+    refute @service.install_batch(['louvres'])
+    assert_equal 'studiox4-fillet-v2.5.2.rbz', File.basename(@service.requests.last[:url])
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal 'x4-shell-v1.0.2.rbz', File.basename(@service.requests.last[:url])
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal({ phase: 'finished', pending: [], installed: %w[fillet shell], failed: [] }, @service.state[:batch])
+    assert_equal %w[studiox4-fillet-v2.5.2.rbz x4-shell-v1.0.2.rbz], @service.installs.map { |item| File.basename(item.first) }
+    assert_equal %w[installed installed], %w[fillet shell].map { |id| row(id)[:phase] }
+  end
+
+  def test_batch_retry_downloads_only_failed_products_and_keeps_restart_locks
+    @inventory.replace('fillet' => { presence: 'missing' }, 'shell' => { presence: 'missing' })
+    assert @service.check
+    reply_catalog(tiles_release, full_family_release)
+
+    assert_respond_to @service, :install_batch
+    assert @service.install_batch(%w[fillet shell])
+    fillet_download = @service.requests.last
+    @service.reply(fillet_download, 'corrupt')
+    assert_match(/SHA-256/, row('fillet')[:message])
+    @service.reply(@service.requests.last, BYTES)
+    assert @service.install_locked?('shell')
+    assert_equal({ phase: 'finished', pending: [], installed: ['shell'], failed: ['fillet'] }, @service.state[:batch])
+
+    assert @service.retry_batch
+    assert_equal fillet_download[:url], @service.requests.last[:url]
+    @service.reply(fillet_download, BYTES)
+    assert_equal 1, @service.installs.length
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal({ phase: 'finished', pending: [], installed: %w[shell fillet], failed: [] }, @service.state[:batch])
+    assert_equal %w[x4-shell-v1.0.2.rbz studiox4-fillet-v2.5.2.rbz], @service.installs.map { |item| File.basename(item.first) }
+  end
+
+  def test_single_install_after_failed_batch_keeps_restart_lock_on_batch_retry
+    @inventory.replace('fillet' => { presence: 'missing' }, 'louvres' => { presence: 'missing' })
+    check_catalog
+    assert @service.install_batch(%w[fillet louvres])
+    @service.reply(@service.requests.last, nil, '連線逾時')
+    @service.reply(@service.requests.last, nil, '連線逾時')
+
+    check_catalog
+    assert @service.install('fillet', 'install')
+    @service.reply(@service.requests.last, BYTES)
+    assert @service.install_locked?('fillet')
+    assert @service.retry_batch
+    assert_match(/studiox4-louvres-v2\.2\.0\.rbz\z/, @service.requests.last[:url])
+    @service.reply(@service.requests.last, BYTES)
+    assert @service.install_locked?('fillet')
+    assert_equal %w[fillet louvres], @service.state[:batch][:installed]
+    assert_equal 2, @service.installs.length
+  end
+
+  def test_batch_pauses_before_download_and_requires_explicit_resume
+    @inventory.replace('fillet' => { presence: 'missing' }, 'louvres' => { presence: 'missing' })
+    check_catalog
+    initial_requests = @service.requests.length
+    @busy = true
+
+    assert_respond_to @service, :install_batch
+    assert @service.install_batch(%w[fillet louvres])
+    assert_equal({ phase: 'paused', pending: %w[fillet louvres], installed: [], failed: [] }, @service.state[:batch])
+    refute @service.resume_batch
+    refute @service.check
+    refute @service.install('louvres', 'install')
+    @busy = false
+    assert_equal initial_requests, @service.requests.length
+    assert @service.resume_batch
+    assert_equal initial_requests + 1, @service.requests.length
+  end
+
+  def test_batch_pauses_before_native_install_then_rechecks_pending_inventory
+    @inventory.replace('fillet' => { presence: 'missing' }, 'louvres' => { presence: 'missing' })
+    check_catalog
+    assert_respond_to @service, :install_batch
+    assert @service.install_batch(%w[fillet louvres])
+    fillet_download = @service.requests.last
+    @on_publish = -> { @busy = true if row('fillet')[:phase] == 'installing' }
+    @service.reply(fillet_download, BYTES)
+    assert_empty @service.installs
+    assert_equal({ phase: 'paused', pending: %w[fillet louvres], installed: [], failed: [] }, @service.state[:batch])
+
+    @on_publish = nil
+    @busy = false
+    @inventory['fillet'] = loaded('2.3.0')
+    assert @service.resume_batch
+    assert_match(/studiox4-louvres-v2\.2\.0\.rbz\z/, @service.requests.last[:url])
+    @service.reply(@service.requests.last, BYTES)
+    assert_equal({ phase: 'finished', pending: [], installed: ['louvres'], failed: ['fillet'] }, @service.state[:batch])
+    assert_match(/狀態已變更/, row('fillet')[:message])
+    requests = @service.requests.length
+    @service.retry_batch
+    assert_equal requests, @service.requests.length
+    assert_equal 1, @service.installs.length
+  end
+
+  def test_unavailable_versioned_endpoint_falls_back_to_strict_v4_feed
+    assert @service.check
+    v2_request = @service.requests.last
+    assert_equal CATALOG_URL, v2_request[:url]
+    @service.reply(v2_request, nil, 'GitHub 回應 404，請稍後重新檢查。')
+    assert_equal LEGACY_CATALOG_URL, @service.requests.last[:url]
+    assert @service.state[:checking]
+    @service.reply(v2_request, '{}')
+    assert @service.state[:checking]
+    @service.reply(catalog_request, JSON.generate(legacy_catalog))
+    refute @service.state[:checking]
+    assert_equal CATALOG_ASSETS.keys, @service.state[:rows].map { |item| item[:id] }
+    assert @service.install('fillet', 'update')
+  end
+
+  def test_legacy_fallback_keeps_trusted_compatibility_and_display_metadata
+    @inventory.replace('slicer' => { presence: 'missing' }, 'shell' => { presence: 'missing' })
+    feed = catalog(tiles_release, full_family_release)
+    slicer = feed['products'].find { |item| item['id'] == 'slicer' }
+    slicer.merge!('name' => 'X4 Slicer Windows', 'purpose' => 'Windows 版的肋板工具。', 'platforms' => ['windows'])
+    assert @service.check
+    @service.reply(catalog_request, JSON.generate(feed))
+    assert_equal [false, 'incompatible'], row('slicer').values_at(:compatible, :phase)
+
+    assert @service.check
+    @service.reply(catalog_request, nil, 'GitHub 回應 503，請稍後重新檢查。')
+    legacy_family = family_release(assets: [release_asset('x4-shell-v1.0.1.rbz', FAMILY_REPO, FAMILY_TAG),
+                                            release_asset('x4-slicer-v1.0.1.rbz', FAMILY_REPO, FAMILY_TAG)])
+    @service.reply(catalog_request, JSON.generate(legacy_catalog(tiles_release, legacy_family)))
+
+    assert_equal ['X4 Slicer Windows', 'Windows 版的肋板工具。', false, 'incompatible'],
+                 row('slicer').values_at(:name, :purpose, :compatible, :phase)
+    no_install_requests('slicer')
+    refute @service.install_batch(['slicer'])
+    assert @service.install_batch(%w[slicer shell])
+    assert_equal ['shell'], @service.state[:batch][:pending]
+    assert_match(%r{/x4-shell-v1\.0\.1\.rbz\z}, @service.requests.last[:url])
+  end
+
+  def test_retry_cannot_bypass_a_new_compatibility_restriction_after_fallback
+    @inventory.replace('slicer' => { presence: 'missing' })
+    assert @service.check
+    reply_catalog(tiles_release, full_family_release)
+    assert @service.install_batch(['slicer'])
+    @service.reply(@service.requests.last, nil, '連線逾時')
+
+    feed = catalog(tiles_release, full_family_release)
+    feed['products'].find { |item| item['id'] == 'slicer' }['min_sketchup'] = 2028
+    assert @service.check
+    @service.reply(catalog_request, JSON.generate(feed))
+    assert @service.check
+    @service.reply(catalog_request, nil, 'GitHub 回應 503，請稍後重新檢查。')
+    @service.reply(catalog_request, JSON.generate(legacy_catalog(tiles_release, full_family_release)))
+
+    requests = @service.requests.length
+    assert @service.retry_batch
+    assert_equal requests, @service.requests.length
+    assert_equal ['slicer'], @service.state[:batch][:failed]
+    assert_match(/不支援/, row('slicer')[:message])
+    assert_empty @service.installs
+  end
+
+  def test_warehouse_loaded_after_launch_stops_single_and_batch_archive_installs
+    @inventory.replace('fillet' => { presence: 'missing' }, 'louvres' => { presence: 'missing' })
+    [false, true].each do |batch|
+      @warehouse = false
+      @service = make_service
+      check_catalog
+      started = batch ? @service.install_batch(%w[fillet louvres]) : @service.install('fillet', 'install')
+      assert started
+
+      @warehouse = true
+      @service.reply(@service.requests.last, BYTES)
+      assert_empty @service.installs
+      assert_match(/Extension Warehouse/, row('fillet')[:message])
+      refute @service.install('louvres', 'install')
+      refute @service.install_batch(['louvres'])
+      refute @service.resume_batch
+      assert_equal [:catalog, :asset], @service.requests.map { |request| request[:kind] }
+    end
+  end
+
+  def test_incompatible_platform_and_version_never_offer_selected_items
+    @inventory.replace(CATALOG_ASSETS.transform_values { { presence: 'missing' } })
+    feed = catalog(tiles_release, full_family_release)
+    feed['products'].find { |item| item['id'] == 'shell' }['min_sketchup'] = 2028
+    feed['products'].find { |item| item['id'] == 'slicer' }['platforms'] = ['windows']
+    assert @service.check
+    @service.reply(catalog_request, JSON.generate(feed))
+
+    %w[shell slicer].each do |id|
+      assert_equal [false, 'incompatible'], row(id).values_at(:compatible, :phase)
+      no_install_requests(id)
+    end
+    refute @service.install_batch(%w[shell slicer])
+    assert @service.install_batch(%w[slicer louvres shell])
+    assert_equal ['louvres'], @service.state[:batch][:pending]
+  end
+
+  def added_tool
+    { 'id' => 'tags', 'loader' => 'x4_tags', 'name' => 'X4 Tags', 'registered_name' => 'StudioX4 Tag Tools',
+      'purpose' => '快速整理標籤。', 'repo' => FAMILY_REPO, 'platforms' => %w[mac windows], 'min_sketchup' => 2027 }
+  end
+
+  def catalog_with_added_tool(product = added_tool)
+    archive = release_asset('x4-tags-v1.2.3.rbz', FAMILY_REPO, FAMILY_TAG)
+    family = full_family_release
+    family.fetch('assets') << archive
+    catalog(tiles_release, family).tap { |index| index['products'].insert(0, product) }
+  end
+
+  def test_confirmed_product_metadata_extends_default_inventory_and_installation
+    Dir.mktmpdir do |plugins|
+      Sketchup.stub(:find_support_file, plugins) do
+        @service = Fixture.new(busy: -> { false }, publish: -> {})
+        assert_nil row('tags')
+        assert @service.check
+        @service.reply(catalog_request, JSON.generate(catalog_with_added_tool))
+
+        assert_equal 'renderer', @service.state[:rows].first[:id]
+        assert_equal ['X4 Tags', '快速整理標籤。', true, 'missing', 'installable', '1.2.3'],
+                     row('tags').values_at(:name, :purpose, :compatible, :presence, :phase, :version)
+        assert @service.install_batch(['tags'])
+        assert_equal "https://github.com/#{FAMILY_REPO}/releases/download/#{FAMILY_TAG}/x4-tags-v1.2.3.rbz",
+                     @service.requests.last[:url]
+        @service.reply(@service.requests.last, BYTES)
+        assert @service.install_locked?('tags')
+
+        File.write(File.join(plugins, 'x4_tags.rb'), "extension.version = '1.2.3'\n")
+        assert_equal ['unloaded', '1.2.3', 'installed'], row('tags').values_at(:presence, :installed, :phase)
+        assert @service.check
+        @service.reply(catalog_request, nil, 'GitHub 回應 404，請稍後重新檢查。')
+        @service.reply(catalog_request, JSON.generate(legacy_catalog))
+        assert @service.install_locked?('tags')
+      end
+    end
+  end
+
+  def test_versioned_metadata_cannot_redirect_tool_identity_or_introduce_another_repo
+    invalid_products = [
+      added_tool.merge('repo' => 'example/other-tools'),
+      added_tool.merge('repo' => TILES_REPO),
+      added_tool.merge('loader' => 'x4_shell'),
+      added_tool.merge('loader' => 'studiox4_console'),
+      added_tool.merge('registered_name' => 'X4 Shell'),
+      added_tool.merge('id' => 'fillet'),
+      added_tool.merge('platforms' => ['Mac']),
+      added_tool.merge('min_sketchup' => '2027')
+    ]
+    invalid_products.each do |product|
+      assert @service.check
+      @service.reply(catalog_request, JSON.generate(catalog_with_added_tool(product)))
+      refute @service.state[:checking]
+      assert_nil row('tags')
+      assert_equal 'error', row('fillet')[:phase]
+      no_install_requests('fillet')
+    end
+  end
+
 end
 
 module Sketchup
@@ -803,8 +1100,9 @@ end
 
 class ModelingGithubHttpTest < Minitest::Test
   NativeRequest = Sketchup::Http::Request
-  Publisher = StudioX4::ExtensionCatalogV4::GithubHttp
+  Publisher = StudioX4::ExtensionConsole::GithubHttp
   CATALOG_URL = ModelingUpdateServiceTest::CATALOG_URL
+  LEGACY_CATALOG_URL = ModelingUpdateServiceTest::LEGACY_CATALOG_URL
   ASSET_URL = 'https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.10.2/studiox4-face-tiles-v1.10.2.rbz'
 
   def setup
@@ -830,6 +1128,21 @@ class ModelingGithubHttpTest < Minitest::Test
     end
     UI.stub(:start_timer, schedule) do
       UI.stub(:stop_timer, stop, &block)
+    end
+  end
+
+  def test_each_catalog_uses_its_own_pinned_path
+    timers do
+      fetch(LEGACY_CATALOG_URL, :catalog)
+      assert_equal LEGACY_CATALOG_URL, requests.last.url
+      requests.last.respond(200, 'legacy feed')
+      assert_equal ['legacy feed', nil], @completions.last
+
+      fetch(CATALOG_URL, :catalog)
+      requests.last.respond(302, nil, 'Location' => LEGACY_CATALOG_URL)
+      assert_equal [LEGACY_CATALOG_URL, CATALOG_URL], requests.map(&:url)
+      assert_match(/轉址無效/, @completions.last.last)
+      assert_empty @timers
     end
   end
 

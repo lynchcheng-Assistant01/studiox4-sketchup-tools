@@ -283,8 +283,8 @@ module X4FilletQualityTests
         faces = BASIC.solid_box(model.entities)
         model.selection.add(BASIC.edges_of(faces))
         FILLET.prompt_solid
-        BASIC.verify(screens.length == 2 && screens.first[:defaults] == [label, '100', '8', FILLET::APPLY_ACTION], '初始預設或修正流程錯誤')
-        BASIC.verify(screens.first[:labels].any? { |label| label.include?('mm') } &&
+        BASIC.verify(screens.length == 2 && screens.first[:defaults] == [label, '10', '8', FILLET::APPLY_ACTION], '初始預設或修正流程錯誤')
+        BASIC.verify(screens.first[:labels].any? { |label| label.include?('cm') } &&
                      screens.first[:choices].first.include?(FILLET::KIND_MODES[:chamfer]), '欄位缺少單位或另一模式')
         BASIC.verify(messages.any? { |m| m.include?('尺寸請輸入') } &&
                      screens.last[:defaults][1] == '無效', '錯誤提示或回填有誤')
@@ -297,7 +297,7 @@ module X4FilletQualityTests
         model.selection.clear
         model.selection.add(result)
         FILLET.prompt_solid
-        BASIC.verify(screens.last[:defaults] == [label, '25.0', '6', FILLET::APPLY_ACTION] && writes.length == 3, '重開或取消時的設定不符')
+        BASIC.verify(screens.last[:defaults] == [label, '2.5', '6', FILLET::APPLY_ACTION] && writes.length == 3, '重開或取消時的設定不符')
       end
       { no_selection_notice: true, invalid_then_success: true, output_faces: 366,
         reopened_defaults: screens.last[:defaults] }
@@ -306,7 +306,7 @@ module X4FilletQualityTests
     BASIC.exercise(model, cases, 'estimate_cancel_and_chamfer_defaults') do
       fillet = FILLET::KIND_MODES[:fillet]
       chamfer = FILLET::KIND_MODES[:chamfer]
-      input = [[fillet, '50', '96'], nil, [chamfer, '40', '不用'], nil]
+      input = [[fillet, '5', '96'], nil, [chamfer, '4', '不用'], nil]
       messages, screens, writes = [], [], []
       preferences = { 'kind' => 'fillet', 'size_mm' => '25.0', 'segments' => '6' }
       faces = BASIC.solid_box(model.entities)
@@ -323,13 +323,13 @@ module X4FilletQualityTests
         model.selection.clear
         model.selection.add(group)
         FILLET.prompt_solid
-        BASIC.verify(screens.last[:defaults] == [chamfer, '40.0', '6', FILLET::APPLY_ACTION] && writes.length == 2, '倒角設定或取消行為有誤')
+        BASIC.verify(screens.last[:defaults] == [chamfer, '4', '6', FILLET::APPLY_ACTION] && writes.length == 2, '倒角設定或取消行為有誤')
       end
       { cancelled_face_estimate: 74_886, chamfer_faces: 26, reopened_defaults: screens.last[:defaults] }
     end
     BASIC.exercise(model, cases, 'oversized_radius_retry') do
       label = FILLET::KIND_MODES[:fillet]
-      input = [[label, '600', '8'], [label, '60', '8']]
+      input = [[label, '60', '8'], [label, '6', '8']]
       messages, screens, writes = [], [], []
       preferences = {}
       faces = BASIC.solid_box(model.entities)
@@ -337,7 +337,7 @@ module X4FilletQualityTests
       intercept_dialogs(input, messages, screens, preferences, writes) do
         FILLET.prompt_solid
       end
-      BASIC.verify(screens.length == 2 && screens.last[:defaults] == [label, '600', '8', FILLET::APPLY_ACTION],
+      BASIC.verify(screens.length == 2 && screens.last[:defaults] == [label, '60', '8', FILLET::APPLY_ACTION],
                    '過大半徑未在原對話框中提供調整機會')
       BASIC.verify(messages.first.include?('調小半徑') && messages.last.include?('614 個面') &&
                    preferences['size_mm'] == '60.0' && writes.length == 3,
@@ -346,7 +346,7 @@ module X4FilletQualityTests
       { attempts: screens.length, successful_faces: 614, saved_radius_mm: preferences['size_mm'] }
     end
     BASIC.exercise(model, cases, 'preview_then_cancel_preserves_model') do
-      input = [[FILLET::KIND_MODES[:fillet], '60', '8', FILLET::CHECK_ACTION], nil]
+      input = [[FILLET::KIND_MODES[:fillet], '6', '8', FILLET::CHECK_ACTION], nil]
       messages, screens, writes = [], [], []
       faces = BASIC.solid_box(model.entities)
       model.selection.add(BASIC.edges_of(faces))
@@ -358,7 +358,7 @@ module X4FilletQualityTests
       { checked_faces: 614, original_model_and_preferences_preserved: true }
     end
     BASIC.exercise(model, cases, 'preferences_write_failure_reports_completed_geometry') do
-      input = [[FILLET::KIND_MODES[:fillet], '60', '8']]
+      input = [[FILLET::KIND_MODES[:fillet], '6', '8']]
       messages, screens, writes = [], [], []
       faces = BASIC.solid_box(model.entities)
       model.selection.add(BASIC.edges_of(faces))

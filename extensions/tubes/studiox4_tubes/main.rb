@@ -27,7 +27,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'request'))
 module StudioX4
 module Tubes
 
-  VERSION  = '1.4.4'
+  VERSION  = '1.5.0'
   TOOLNAME = 'X4線轉管系統'
   PREFERENCES = 'StudioX4_Tubes'
 
@@ -75,8 +75,8 @@ module Tubes
 
   FIELDS = [
     [:shape,  '斷面形狀', SHAPE_MODES],
-    [:size_a, '尺寸 A（預設 mm，可填 2 in 或 5 cm）　圓直徑／方邊長／矩形寬'],
-    [:size_b, '尺寸 B（預設 mm）　矩形高'],
+    [:size_a, '尺寸 A（cm，可填 2 in 或 50 mm）　圓直徑／方邊長／矩形寬'],
+    [:size_b, '尺寸 B（cm）　矩形高'],
     [:rot,    '斷面旋轉（度）'],
     [:segs,   '圓形分段數（3–96）'],
     [:align,  '斷面方向', ALIGN_MODES],
@@ -799,8 +799,8 @@ module Tubes
     end
   end
 
-  def self.display_measurement(value)
-    format('%.3f', value).sub(/\.?0+\z/, '')
+  def self.cm_text(millimetres)
+    format('%.12g', millimetres.to_f / 10.0)
   end
 
   def self.downgrade_note(geometry)
@@ -808,17 +808,17 @@ module Tubes
     return if count.zero?
 
     points = geometry[:downgraded_positions_mm]
-    locations = points.map { |point| "(#{point.map { |value| display_measurement(value) }.join(', ')})" }
+    locations = points.map { |point| "(#{point.map { |value| cm_text(value) }.join(', ')})" }
     label = points.length < count ? "前 #{points.length} 處座標" : '接點座標'
-    "有 #{count} 個斜接無法密合，改成平切。#{label}（mm）#{locations.join('、')}。"
+    "有 #{count} 個斜接無法密合，改成平切。#{label}（cm）#{locations.join('、')}。"
   end
 
   def self.size_label(o)
-    a = display_measurement(o[:size_a_mm])
+    a = cm_text(o[:size_a_mm])
     case o[:shape]
-    when :circle then "ø#{a}"
-    when :square then "#{a}□"
-    else              "#{a}×#{display_measurement(o[:size_b_mm])}"
+    when :circle then "ø#{a} cm"
+    when :square then "#{a}□ cm"
+    else              "#{a}×#{cm_text(o[:size_b_mm])} cm"
     end
   end
 
@@ -838,23 +838,29 @@ module Tubes
     raise ArgumentError, "請重新選擇#{label}。"
   end
 
-  def self.profile_size(value, label)
+  def self.profile_size(value, label, default_unit)
+    message = format('%s請輸入 %g 至 %g cm 的尺寸。', label, MIN_MM / 10.0, MAX_MM / 10.0)
     if defined?(Length) && value.is_a?(Length)
       value = to_mm(value)
-    elsif value.is_a?(String) && (measurement = LENGTH_INPUT.match(value.strip))
-      scale = LENGTH_UNITS.fetch((measurement[2] || 'mm').downcase)
+    else
+      measurement = LENGTH_INPUT.match(value.to_s.strip)
+      raise ArgumentError, message unless measurement
+
+      scale = LENGTH_UNITS.fetch((measurement[2] || default_unit).downcase)
       value = Float(measurement[1].tr(',', '.')) * scale
     end
-    number(value, label, MIN_MM..MAX_MM)
+    raise ArgumentError, message unless value.finite? && value.between?(MIN_MM, MAX_MM)
+
+    value
   end
 
-  def self.sanitize(opts)
+  def self.sanitize(opts, default_unit = 'mm')
     raise ArgumentError, '管件設定格式不正確。' unless opts.is_a?(Hash)
 
     options = DEF.merge(opts)
     shape = mode(options[:shape], SHAPE_MODES, '斷面形狀')
-    sa = profile_size(options[:size_a], '斷面尺寸 A（mm）')
-    sb = profile_size(options[:size_b], '斷面尺寸 B（mm）')
+    sa = profile_size(options[:size_a], '斷面尺寸 A', opts.key?(:size_a) ? default_unit : 'mm')
+    sb = profile_size(options[:size_b], '斷面尺寸 B', opts.key?(:size_b) ? default_unit : 'mm')
     rotation = number(options[:rot], '斷面旋轉（度）', -360.0..360.0)
     segments = number(options[:segs], '圓形分段數', MIN_SEG..MAX_SEG)
     raise ArgumentError, '圓形分段數必須是整數。' unless segments == segments.to_i
@@ -862,7 +868,7 @@ module Tubes
     weld_mm = to_mm(KEYQ)
     if shape == :circle && sa * Math.sin(Math::PI / segments) < weld_mm
       maximum = (Math::PI / Math.asin(weld_mm / sa)).floor
-      raise ArgumentError, format('圓形弦長小於 %.4f mm 的併點容差。此直徑最多 %d 段，請減少分段或增大直徑。', weld_mm, maximum)
+      raise ArgumentError, format('圓形弦長小於 %.5f cm 的併點容差。此直徑最多 %d 段，請減少分段或增大直徑。', weld_mm / 10.0, maximum)
     end
 
     { shape: shape,
@@ -893,7 +899,7 @@ module Tubes
     bends = r[:miters] - r[:straight]
     head = "已轉換 #{r[:segs]} 段中心線，建立 #{r[:faces_made]} 個面。\n" \
            "斜接 #{bends} 處／直通 #{r[:straight]} 處／節點 #{r[:joints]} 處\n" \
-           "斷面積 #{r[:area_mm2].round(1)} mm²／中心線長 #{r[:path_mm].round(1)} mm"
+           "斷面積 #{(r[:area_mm2] / 100.0).round(3)} cm²／中心線長 #{cm_text(r[:path_mm].round(2))} cm"
     notes = r[:notes].dup
     if r[:boundary_edges] > 0
       if r[:cap] == :open
@@ -959,7 +965,7 @@ module Tubes
       if choices
         choices.to_h.fetch(value)
       elsif %i[size_a size_b].include?(key)
-        value.to_s
+        cm_text(value)
       else
         value
       end
@@ -977,7 +983,7 @@ module Tubes
         [key, choices ? choices.to_h.key(value) : value]
       end.to_h
       begin
-        options = sanitize(opts)
+        options = sanitize(opts, 'cm')
       rescue ArgumentError => e
         StudioX4.say_error(TOOLNAME, e.message)
         next
@@ -1019,8 +1025,10 @@ module Tubes
     command = UI::Command.new(label, &action)
     command.tooltip = '線轉管／型材'
     command.status_bar_text = '選取中心線，沿線生成圓管、方管或矩形型材。'
-    command.small_icon = File.join(__dir__, 'icons', 'tubes_24.png')
-    command.large_icon = File.join(__dir__, 'icons', 'tubes_32.png')
+    icon_path = File.join(__dir__, 'icons', 'tubes.svg')
+    vector = icon_path if Sketchup.version.to_i >= 27 && File.file?(icon_path)
+    command.small_icon = vector || File.join(__dir__, 'icons', 'tubes_24.png')
+    command.large_icon = vector || File.join(__dir__, 'icons', 'tubes_32.png')
     StudioX4.register_plugin_action('tubes', 'launch', label, &action)
 
     @toolbar = UI::Toolbar.new(TOOLNAME)

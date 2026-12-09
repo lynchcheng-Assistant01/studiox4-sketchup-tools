@@ -50,12 +50,13 @@ class TubesNextVersionsTest < Minitest::Test
   def test_mixed_profile_units_build_expected_rectangular_stock
     options = Tubes.sanitize(shape: :rect, size_a: '20 cm', size_b: '2 in')
     assert_equal [200.0, 50.8], options.values_at(:size_a_mm, :size_b_mm)
-    assert_equal '200×50.8', Tubes.size_label(options)
+    assert_equal '20×5.08 cm', Tubes.size_label(options)
     path = Fixture.segments(@model, [[[0, 0, 0], [500, 0, 0]]])
     result = Tubes.build(path, options)
     assert_in_delta 10_160, result[:area_mm2], 0.001
     assert_in_delta 5_080_000, Fixture.volume_mm3(result), 0.001
     assert_equal 25.5, Tubes.sanitize(size_a: '25,5')[:size_a_mm]
+    assert_equal [25.5, 100.0], Tubes.sanitize({ size_a: '2,55' }, 'cm').values_at(:size_a_mm, :size_b_mm)
     assert_equal 50.0, Tubes.sanitize(size_a: '5e1')[:size_a_mm]
     assert_raises(ArgumentError) { Tubes.sanitize(size_a: '50mmx') }
   end
@@ -77,7 +78,7 @@ class TubesNextVersionsTest < Minitest::Test
   def test_circle_segments_respect_the_host_weld_tolerance
     error = assert_raises(ArgumentError) { Tubes.sanitize(size_a: 0.1, segs: 96) }
     assert_includes error.message, '最多 12 段'
-    assert_includes error.message, '0.0254 mm'
+    assert_includes error.message, '0.00254 cm'
     options = Tubes.sanitize(size_a: 0.1, segs: 12)
     assert_equal 12, options[:segs]
     path = Fixture.segments(@model, [[[0, 0, 0], [100, 0, 0]]])
@@ -123,7 +124,7 @@ class TubesNextVersionsTest < Minitest::Test
     assert_empty @model.observers
     assert_empty Sketchup.preference_writes
     assert_equal 2, UI.screens.size
-    assert_equal '50.0', UI.screens.first[1][1]
+    assert_equal '5', UI.screens.first[1][1]
     assert_equal '建立管件', UI.screens.last[1][8]
     assert_includes StudioX4.messages.last, '4 個面'
     assert_includes StudioX4.messages.last, '8 條開口邊'
@@ -170,7 +171,7 @@ class TubesNextVersionsTest < Minitest::Test
     UI.inputs = [nil]
     Tubes.prompt
     defaults = UI.screens.last[1]
-    assert_equal ['50.8', '100.0', 15.0], defaults[1..3]
+    assert_equal ['5.08', '10', 15.0], defaults[1..3]
     assert_equal Tubes::CAP_MODES.to_h[:open], defaults[7]
     assert_equal stored, Sketchup.preferences
     assert_equal 1, Sketchup.preference_writes.size
@@ -179,7 +180,7 @@ class TubesNextVersionsTest < Minitest::Test
     Sketchup.preferences[saved_key] = '[]'
     Tubes.instance_variable_set(:@last, nil)
     Tubes.prompt
-    assert_equal '50.0', UI.screens.last[1][1]
+    assert_equal '5', UI.screens.last[1][1]
     assert_equal 1, Sketchup.preference_writes.size
   end
 
@@ -219,7 +220,7 @@ class TubesNextVersionsTest < Minitest::Test
     @model.selection = paths.map { |a, b| Fixture.edge(@model, a, b) }
     UI.inputs = [->(_, defaults, *) { defaults.dup.tap { |values| values[8] = Tubes::PLAN_ACTION } }, nil]
     Tubes.prompt
-    assert_includes StudioX4.messages.last, '(1400, 220, 30)'
+    assert_includes StudioX4.messages.last, '(140, 22, 3)'
     assert_includes StudioX4.messages.last, '平切'
     assert_empty @model.operations
 

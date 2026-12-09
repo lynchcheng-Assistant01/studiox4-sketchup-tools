@@ -35,8 +35,7 @@ class UpdatePanelDomTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         raw_html = subprocess.check_output([
-            "ruby", "-r", str(PANEL_FILE.with_name("update_service.rb")),
-            "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ExtensionCatalogV4::Panel::HTML)"
+            "ruby", "-r", str(PANEL_FILE), "-e", "STDOUT.write(StudioX4::ExtensionConsole::Panel::HTML)"
         ])
         cls.url = "data:text/html;charset=utf-8;base64," + base64.b64encode(raw_html).decode("ascii")
         cls.playwright = sync_playwright().start()
@@ -61,20 +60,27 @@ class UpdatePanelDomTest(unittest.TestCase):
         self.page.add_init_script("""
           window.calls = [];
           window.sketchup = {
-            update_panel_ready: () => calls.push(['ready']),
-            check_updates: () => calls.push(['check']),
-            install_update: (id, intent) => calls.push(['apply', id, intent]),
-            launch_plugin: (id, action) => calls.push(['launch', id, action])
+            console_ready: () => calls.push(['ready']),
+            console_check_updates: () => calls.push(['check']),
+            console_install_update: (id, intent) => calls.push(['apply', id, intent]),
+            console_launch_plugin: (id, action) => calls.push(['launch', id, action]),
+            console_install_batch: (ids) => calls.push(['batch', JSON.parse(ids)]),
+            console_resume_batch: () => calls.push(['resume']),
+            console_retry_batch: () => calls.push(['retry'])
           };
         """)
         self.page.goto(self.url)
         self.check = self.page.locator("#check-updates")
         self.update = self.page.locator('button[data-product="tubes"]')
 
-    def render(self, rows, **state):
+    def render(self, rows, full_catalog=True, **state):
+        if full_catalog:
+            provided = {row["id"]: row for row in rows}
+            rows = [{"id": id, "presence": "unknown", "purpose": "工具用途示意"} | provided.pop(id, {})
+                    for id in PRODUCT_IDS] + list(provided.values())
         data = {"rows": rows, "checking": False, "installing": None}
         data.update(state)
-        self.page.evaluate("(state) => window.X4ModelingUpdates.receive(JSON.stringify(state))", data)
+        self.page.evaluate("(state) => window.StudioX4ExtensionConsole.receive(JSON.stringify(state))", data)
 
     def calls(self):
         return self.page.evaluate("window.calls")
@@ -90,6 +96,92 @@ class UpdatePanelDomTest(unittest.TestCase):
 
     def button(self, id):
         return self.row(id).locator(f'button[data-product="{id}"]')
+
+    def test_batch_selection_defaults_empty_and_only_sends_selected_eligible_rows(self):
+        additional = {"id": "new_tool", "name": "<img src=x> 新工具", "purpose": "新增用途 <b>示意</b>",
+                      "presence": "missing", "phase": "installable", "compatible": True}
+        self.render([
+            optional_row("face_tiles"), optional_row("louvres") | {"compatible": False},
+            UPDATED, additional, {"id": "renderer", "presence": "disabled", "phase": "installable"},
+        ], full_catalog=False)
+        submit = self.page.get_by_role("button", name="安裝所選 0 款")
+        toggle = self.page.get_by_role("button", name="全選未安裝")
+        self.assertEqual(1, submit.count())
+        self.assertTrue(submit.is_disabled())
+        self.assertEqual(2, self.page.get_by_role("checkbox").count())
+        self.assertEqual(0, self.page.locator("input:checked").count())
+        self.assertEqual("新增用途 <b>示意</b>", self.row("new_tool").locator(".description").text_content())
+        self.assertEqual(0, self.row("new_tool").locator("img, b").count())
+        self.assertEqual("new_tool", self.page.locator("[data-product-row]").nth(3).get_attribute("data-product-row"))
+
+        toggle.click()
+        self.assertEqual(2, self.page.locator("input:checked").count())
+        self.page.get_by_role("button", name="取消全選").click()
+        self.assertTrue(submit.is_disabled())
+        toggle.click()
+        self.row("face_tiles").get_by_role("checkbox").uncheck()
+        self.page.get_by_role("button", name="安裝所選 1 款").click()
+        self.assertEqual([["ready"], ["batch", ["new_tool"]]], self.calls())
+        self.assertFalse(self.errors)
+
+    def test_batch_progress_waits_until_finish_and_offers_retry_for_failed_items(self):
+        chosen = [optional_row("face_tiles"), optional_row("louvres"), optional_row("tubes")]
+        complete = chosen[0] | {"phase": "installed", "presence": "unloaded"}
+        failed = chosen[1] | {"phase": "error", "message": "下載未完成 <b>網路逾時</b>"}
+        queued = chosen[2]
+        def batch(phase, pending, failures):
+            return {"phase": phase, "pending": pending, "installed": ["face_tiles"], "failed": failures}
+
+        self.render([complete, failed, queued], batch=batch("running", ["tubes"], ["louvres"]), installing=True)
+        self.assertIn("排隊中", self.row("tubes").inner_text())
+        self.assertIn("待重開", self.row("face_tiles").inner_text())
+        self.assertTrue(self.page.locator("#restart-notice").is_hidden())
+        self.render([complete, failed, queued], batch=batch("paused", ["tubes"], ["louvres"]))
+        self.assertTrue(self.page.locator("#restart-notice").is_hidden())
+        self.assertTrue(self.button("tubes").is_disabled())
+        self.page.get_by_role("button", name="繼續安裝").click()
+        self.assertEqual(["resume"], self.calls()[-1])
+
+        self.render([complete, failed, queued], batch=batch("finished", [], ["louvres"]))
+        self.assertIn(failed["message"], self.row("louvres").inner_text())
+        self.assertEqual(0, self.row("louvres").locator("b").count())
+        self.assertTrue(self.page.locator("#restart-notice").is_visible())
+        self.assertIn("重開一次 SketchUp", self.page.locator("#restart-notice").inner_text())
+        self.assertEqual("retry-failed", self.focused())
+        self.page.keyboard.press("Enter")
+        self.assertEqual(["retry"], self.calls()[-1])
+        self.assertFalse(self.errors)
+
+    def test_batch_action_stays_visible_at_bottom_and_selected_row_retains_focus(self):
+        self.page.set_viewport_size({"width": 375, "height": 430})
+        missing = [{"id": id, "presence": "missing", "version": "2.3.2", "phase": "installable"}
+                   for id in PRODUCT_IDS]
+        self.render(missing)
+        last = self.row("solid_inspector").get_by_role("checkbox")
+        last.focus()
+        self.page.keyboard.press("Space")
+        self.assertTrue(last.is_checked())
+        self.render(missing)
+        self.assertTrue(last.evaluate("input => input === document.activeElement"))
+        self.assertTrue(last.is_checked())
+        self.page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        action = self.page.get_by_role("button", name="安裝所選 1 款")
+        self.assertTrue(action.evaluate("button => button.getBoundingClientRect().bottom <= innerHeight"))
+        action.click()
+        self.assertEqual(["batch", ["solid_inspector"]], self.calls()[-1])
+
+    def test_warehouse_switch_hides_install_options_and_keeps_native_launch(self):
+        loaded = UPDATED | {"actions": [["launch", "啟動線轉管"]]}
+        self.render([loaded, optional_row("face_tiles")])
+        self.row("face_tiles").get_by_role("checkbox").check()
+        self.render([loaded, optional_row("face_tiles")], warehouse=True)
+        self.assertEqual(0, self.page.get_by_role("checkbox").count())
+        self.assertTrue(self.button("tubes").is_hidden())
+        self.assertTrue(self.button("face_tiles").is_hidden())
+        self.assertEqual(0, self.page.get_by_role("button", name="安裝所選", exact=False).count())
+        self.assertIn("Extension Manager", self.page.locator("#status").inner_text())
+        self.row("tubes").get_by_role("button", name="啟動線轉管").click()
+        self.assertEqual(["launch", "tubes", "launch"], self.calls()[-1])
 
     def test_keyboard_refresh_and_install_preserve_focus(self):
         self.assertEqual([["ready"]], self.calls())

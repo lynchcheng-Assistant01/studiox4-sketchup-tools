@@ -67,6 +67,11 @@ class FilletNextVersionsTest < Minitest::Test
   def test_drawing_dimension_prefixes_respect_the_chosen_operation_and_units
     mm = Fillet.sanitize(kind: :fillet, size: '25', segs: '8')
     assert_equal mm, Fillet.sanitize(kind: :fillet, size: 'R2.5 cm', segs: '8')
+    assert_equal mm, Fillet.sanitize({ kind: :fillet, size: 'R2.5', segs: '8' }, 'cm')
+    assert_equal mm, Fillet.sanitize({ kind: :fillet, size: 'R25 mm', segs: '8' }, 'cm')
+    assert_equal mm, Fillet.sanitize({ kind: :fillet, size: 'Ｒ２ １/２', segs: '8' }, 'cm')
+    assert_equal mm, Fillet.sanitize({ kind: :fillet, size: 'R2,5', segs: '8' }, 'cm')
+    assert_raises(ArgumentError) { Fillet.sanitize({ kind: :fillet, size: 'R2/0', segs: '8' }, 'cm') }
     bevel = Fillet.sanitize(kind: :chamfer, size: 'd 1"', segs: 'ignored')
     assert_in_delta 25.4, bevel[:size_mm]
     assert_equal 1, bevel[:segs]
@@ -100,7 +105,7 @@ class FilletNextVersionsTest < Minitest::Test
     @model.selection = all_edges.dup
     original_ids = @model.entities.map(&:entityID)
     { fillet: 614, chamfer: 26 }.each do |kind, expected_faces|
-      UI.inputs = [[Fillet::KIND_MODES.fetch(kind), '60', '8', '預先檢查'], nil]
+      UI.inputs = [[Fillet::KIND_MODES.fetch(kind), '6', '8', '預先檢查'], nil]
       UI.screens.clear
       StudioX4.messages.clear
       Fillet.prompt_solid
@@ -192,7 +197,7 @@ class FilletNextVersionsTest < Minitest::Test
     apply = Solid.method(:apply)
     checked = ->(source, selection, options, **keywords) { apply.call(source, selection, options, **keywords.merge(preview: true)) }
     [->(*) { raise IOError, 'settings store unavailable' }, ->(*) { false }].each do |fault|
-      UI.inputs = [[Fillet::KIND_MODES[:fillet], '60', '8']]
+      UI.inputs = [[Fillet::KIND_MODES[:fillet], '6', '8']]
       StudioX4.messages.clear
       Solid.stub(:apply, checked) do
         Sketchup.stub(:write_default, fault) { Fillet.prompt_solid }

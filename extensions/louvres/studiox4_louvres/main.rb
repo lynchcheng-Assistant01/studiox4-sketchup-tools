@@ -17,7 +17,7 @@ Sketchup.require(File.join(File.dirname(__FILE__), 'section_mesh'))
 module StudioX4
 module Louvres
 
-  VERSION    = '2.4.4'
+  VERSION    = '2.5.0'
   TOOLNAME   = 'X4格柵/百葉系統'
   AUTHOR     = defined?(StudioX4::AUTHOR)     ? StudioX4::AUTHOR     : 'StudioX4 乘四建築師事務所'
   URL        = defined?(StudioX4::URL)        ? StudioX4::URL        : 'https://www.studiox4.com'
@@ -56,9 +56,9 @@ module Louvres
   FIELD_LABELS = {
     dir: '方向',
     dir_deg: '自訂方向角度（°）',
-    width: '格柵面寬（mm）',
-    depth: '格柵深度（mm）',
-    gap: '格柵淨間隔（mm）',
+    width: '格柵面寬（cm）',
+    depth: '格柵深度（cm）',
+    gap: '格柵淨間隔（cm）',
     tilt: '葉片傾角（°）',
     side: '格柵起始面',
     align: '格柵排列對齊'
@@ -75,6 +75,7 @@ module Louvres
 
   def self.mm(v); v.to_f.mm; end
   def self.to_mm(len); len.to_f / 1.mm; end
+  def self.cm_text(millimetres); format('%.12g', millimetres.to_f / 10.0); end
   def self.vscale(v, k); Geom::Vector3d.new(v.x * k, v.y * k, v.z * k); end
   def self.vsub(a, b);   Geom::Vector3d.new(a.x - b.x, a.y - b.y, a.z - b.z); end
 
@@ -340,7 +341,7 @@ module Louvres
     end
     if total.zero?
       return { ok: false, skipped_faces: skipped_faces,
-               msg: format('沒有產生葉片。每列沿排列方向至少需要 %g mm。', to_mm(height).round(2)) }
+               msg: format('沒有產生葉片。每列沿排列方向至少需要 %g cm。', (to_mm(height) / 10.0).round(3)) }
     end
     return { ok: false, msg: "單批上限為 #{MAX_ROWS} 列。請加大間距或分區生成。" } if total > MAX_ROWS
     if !silent && (total > WARN_N || plans.sum(&:work_estimate) > 40_000)
@@ -356,7 +357,7 @@ module Louvres
     end
     box = model.active_entities.add_group
     box.name = StudioX4.gname(dir_label(o),
-                              format('d%g×w%g @%g', o[:depth_mm], o[:width_mm], o[:gap_mm]),
+                              "d#{cm_text(o[:depth_mm])}×w#{cm_text(o[:width_mm])} @#{cm_text(o[:gap_mm])} cm",
                               o[:tilt].zero? ? nil : format('傾%g°', o[:tilt]))
     mat = material(model)
     notes = []
@@ -406,11 +407,11 @@ module Louvres
     end
   end
 
-  def self.sanitize(opts)
+  def self.sanitize(opts, default_unit = 'mm')
     raise ArgumentError, '請提供格柵設定。' unless opts.is_a?(Hash)
-    w = number_option(opts, :width, '格柵面寬', MIN_MM..MAX_MM)
-    d = number_option(opts, :depth, '格柵深度', MIN_MM..MAX_MM)
-    g = number_option(opts, :gap, '格柵間隔', 0.0..MAX_MM)
+    w = number_option(opts, :width, '格柵面寬', MIN_MM..MAX_MM, default_unit)
+    d = number_option(opts, :depth, '格柵深度', MIN_MM..MAX_MM, default_unit)
+    g = number_option(opts, :gap, '格柵間隔', 0.0..MAX_MM, default_unit)
     tl = number_option(opts, :tilt, '格柵傾角', -MAX_TILT..MAX_TILT)
     dr = DIR_MODES.any? { |k, _| k == opts[:dir] } ? opts[:dir] : :horizontal
     dg = case dr
@@ -424,29 +425,33 @@ module Louvres
       width_mm: w, depth_mm: d, gap_mm: g, align: al }
   end
 
-  def self.number_option(opts, key, label, range = nil)
+  def self.number_option(opts, key, label, range = nil, default_unit = 'mm')
     number = begin
-      numeric_field(opts.fetch(key, DEF.fetch(key)), key)
+      numeric_field(opts.fetch(key, DEF.fetch(key)), key, opts.key?(key) ? default_unit : 'mm')
     rescue ArgumentError, TypeError, EncodingError
       nil
     end
     raise ArgumentError, "#{label}請輸入有效的數字" unless number && number.finite?
     if range && !range.cover?(number)
-      raise ArgumentError, format('%s需介於 %g 到 %g', label, range.begin, range.end)
+      text = if DIMENSION_FIELDS.include?(key)
+               format('%s需介於 %g 到 %g cm', label, range.begin / 10.0, range.end / 10.0)
+             else
+               format('%s需介於 %g 到 %g', label, range.begin, range.end)
+             end
+      raise ArgumentError, text
     end
     number
   end
 
-  def self.numeric_field(value, key)
-    return Float(value) unless value.is_a?(String)
-
-    text = value.unicode_normalize(:nfkc).tr('−', '-').strip
+  def self.numeric_field(value, key, default_unit = 'mm')
+    text = value.to_s.unicode_normalize(:nfkc).tr('−', '-').strip
     unless DIMENSION_FIELDS.include?(key)
       return Float(text.sub(/\s*(?:°|度)\z/, ''))
     end
 
     suffix = /\A(.+?)\s*(mm|cm|m)\z/i.match(text)
-    suffix ? Float(suffix[1]) * METRIC_UNITS_MM.fetch(suffix[2].downcase) : Float(text)
+    length, units = suffix ? suffix.captures : [text, default_unit]
+    Float(length) * METRIC_UNITS_MM.fetch(units.downcase)
   end
 
   # ============================ 數位戳印 ============================
@@ -543,8 +548,8 @@ module Louvres
 
   def self.preview_text(result)
     skipped = result[:skipped_faces].length
-    text = format("預計 %d 列，%d 個面可排列。\n列中心距 %g mm，每列沿排列方向佔 %g mm。",
-                  result[:rows], result[:source_count] - skipped, result[:pitch_mm].round(2), result[:blade_h_mm].round(2))
+    text = format("預計 %d 列，%d 個面可排列。\n列中心距 %s cm，每列沿排列方向佔 %s cm。",
+                  result[:rows], result[:source_count] - skipped, cm_text(result[:pitch_mm].round(2)), cm_text(result[:blade_h_mm].round(2)))
     text += format("\n按列距計算的投影空隙 %.1f%%。", result.fetch(:projected_gap_percent))
     text += "\n有 #{skipped} 個面排不下一整列。" if skipped.positive?
     text += "\n單批上限 #{MAX_ROWS} 列，請分區生成。" if result[:rows] > MAX_ROWS
@@ -568,7 +573,13 @@ module Louvres
     last = template || @last || DEF.merge(dir_deg: 45.0)
     defaults = fields.map do |key|
       modes = choices[key]
-      modes ? modes.assoc(last[key]).last : last[key].to_s
+      if modes
+        modes.assoc(last[key]).last
+      elsif DIMENSION_FIELDS.include?(key)
+        cm_text(last[key])
+      else
+        last[key].to_s
+      end
     end
     defaults << PROMPT_ACTIONS.first
     lists = fields.map { |key| choices.fetch(key, []).map(&:last).join('|') }
@@ -582,7 +593,8 @@ module Louvres
       opts = fields.zip(res).to_h
       choices.each { |key, modes| opts[key] = (modes.rassoc(opts[key].to_s) || modes.first).first }
       begin
-        sanitize(opts)
+        options = sanitize(opts, 'cm')
+        DIMENSION_FIELDS.each { |key| opts[key] = options.fetch(:"#{key}_mm") }
       rescue ArgumentError => error
         defaults = res
         StudioX4.say_error(TOOLNAME, error.message)
@@ -617,8 +629,8 @@ module Louvres
       pieces = r[:segments] || r[:blades]
       summary += "、#{pieces} 段葉片" if pieces != r[:rows]
       head = "#{summary}。\n\n" \
-             "列中心距 #{r[:pitch_mm].round(2)} mm\n" \
-             "每列沿排列方向佔 #{r[:blade_h_mm].round(2)} mm"
+             "列中心距 #{cm_text(r[:pitch_mm].round(2))} cm\n" \
+             "每列沿排列方向佔 #{cm_text(r[:blade_h_mm].round(2))} cm"
       if r.key?(:projected_gap_percent)
         head += format("\n按列距計算的投影空隙 %.1f%%。", r[:projected_gap_percent])
       end
@@ -634,8 +646,10 @@ module Louvres
     command = UI::Command.new(label, &action)
     command.tooltip = '格柵／百葉'
     command.status_bar_text = '選取一個或多個面，依面輪廓與開口生成實體葉片。'
-    command.small_icon = File.join(__dir__, 'icons', 'louvres_24.png')
-    command.large_icon = File.join(__dir__, 'icons', 'louvres_32.png')
+    icon_path = File.join(__dir__, 'icons', 'louvres.svg')
+    vector = icon_path if Sketchup.version.to_i >= 27 && File.file?(icon_path)
+    command.small_icon = vector || File.join(__dir__, 'icons', 'louvres_24.png')
+    command.large_icon = vector || File.join(__dir__, 'icons', 'louvres_32.png')
     StudioX4.register_plugin_action('louvres', 'launch', label, &action)
 
     @toolbar = UI::Toolbar.new(TOOLNAME)
