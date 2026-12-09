@@ -1,0 +1,231 @@
+{
+  "schema": 2,
+  "products": [
+    {
+      "id": "renderer",
+      "name": "X4 Renderer",
+      "registered_name": "StudioX4 OpenAI Render",
+      "loader": "studiox4_openai_render",
+      "repo": "lynchcheng-Assistant01/studiox4-render-downloads",
+      "purpose": "以目前視角與材質生成寫實圖，並疊回 SketchUp 線稿核對。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "face_tiles",
+      "name": "X4面磁磚分割系統",
+      "registered_name": "X4面磁磚分割系統",
+      "loader": "studiox4_face_tiles",
+      "repo": "lynchcheng-Assistant01/studiox4-face-tiles",
+      "purpose": "為地板、牆面與天花放樣，生成磁磚與轉角收邊。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "fillet",
+      "name": "X4圓角倒角系統",
+      "registered_name": "X4圓角倒角系統",
+      "loader": "studiox4_fillet",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "為實體稜線製作圓角或倒角。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "louvres",
+      "name": "X4格柵/百葉系統",
+      "registered_name": "X4格柵/百葉系統",
+      "loader": "studiox4_louvres",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "沿面與開口的輪廓生成可傾斜的格柵葉片。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "tubes",
+      "name": "X4線轉管系統",
+      "registered_name": "X4線轉管系統",
+      "loader": "studiox4_tubes",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "將路徑轉成指定截面的管件，處理轉角與分岔。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "shell",
+      "name": "X4 Shell",
+      "registered_name": "X4 Shell",
+      "loader": "x4_shell",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "為選取的曲面加厚，建立可預覽的封閉殼體。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "slicer",
+      "name": "X4 Slicer",
+      "registered_name": "X4 Slicer",
+      "loader": "x4_slicer",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "從封閉母體產生可交錯組裝的肋板，並輸出排料 DXF。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "bezier_line",
+      "name": "X4 Bezier Line",
+      "registered_name": "X4 Bezier Line",
+      "loader": "x4_bezier_line",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "以控制點繪製 Bézier 曲線，並可調整曲線與分段數。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "material_replacer",
+      "name": "X4 Material Replacer",
+      "registered_name": "X4 Material Replacer",
+      "loader": "x4_material_replacer",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "替換模型材質，或獨立調整選取物件的貼圖定位。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    },
+    {
+      "id": "solid_inspector",
+      "name": "X4 Solid Inspector",
+      "registered_name": "X4 Solid Inspector",
+      "loader": "x4_solid_inspector",
+      "repo": "lynchcheng-Assistant01/studiox4-sketchup-tools",
+      "purpose": "檢查群組與元件的實體問題，定位缺陷並修補開口。",
+      "platforms": [
+        "mac",
+        "windows"
+      ],
+      "min_sketchup": 2017
+    }
+  ],
+  "releases": {
+    "lynchcheng-Assistant01/studiox4-sketchup-tools": {
+      "tag_name": "v2026.12.9",
+      "draft": false,
+      "prerelease": false,
+      "body": "# StudioX4 SketchUp 建模外掛 v2026.12.9\n\nStudioX4 主控台 1.0.0 可獨立安裝。從 **擴充功能 → StudioX4 → 主控台 Console** 開啟後，可查看十款外掛的版本，逐款安裝或勾選多款安裝。已載入的工具可從同一個 StudioX4 選單啟動。本頁提供八款建模工具及獨立主控台的 RBZ。\n\n## 本次改進\n\n- **圓角倒角 2.6.0、格柵／百葉 2.5.0、線轉管 1.5.0** 尺寸欄預設用 cm。仍可在數字後明寫單位，例如 `25 mm`。既有的 mm 設定會換算為相同尺寸。\n- **X4 Shell 1.1.1** 改進斜扭曲面的斜接與尖折外側的圓角。建立模型前會再核對來源幾何。\n- **X4 Slicer 1.1.0** 可從封閉母體建立原位組裝和 Z=0 排料，並匯出總排料 DXF、逐件 PNG 和接點 CSV。輸出可保留內孔與中文件號。\n- **X4 Bezier Line 1.1.1** 新增截面放樣、沿導線放樣與三至四邊的邊界蒙皮。選取資料足夠就會顯示預覽，可繼續選取或按 **確定建立**。\n- **X4 Material Replacer 1.1.1** 新增獨立 UV 入口，可直接預覽圓柱貼圖格線。滴管選取後可留在原工具繼續工作。\n- **X4 Solid Inspector 1.1.1** 可從預覽指定要修補的單一開口，同時保留其他開口。\n\n## 安裝與更新\n\n- **第一次安裝**可下載 `studiox4-console-v1.0.0.rbz` 或所需工具，從 SketchUp 的 **擴充功能管理員 → 安裝擴充功能** 選取 RBZ。\n- **已安裝舊版**可從 **擴充功能 → StudioX4 → Plugins** 按 **檢查更新**，再選各款的 **立即更新**。如果舊版無法查版，可用擴充功能管理員安裝任一新版 RBZ。\n- **安裝完成後**先儲存模型，再重新開啟 SketchUp。每份 RBZ 的 SHA-256 收錄於 `SHA256SUMS.txt`。\n\n同批另有獨立下載。 [面磁磚分割 v1.13.0](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.0) · [X4 Renderer v3.15](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.15)\n",
+      "assets": [
+        {
+          "name": "studiox4-fillet-v2.6.0.rbz",
+          "state": "uploaded",
+          "size": 55861,
+          "digest": "sha256:9712e40fe40d982eb3fc525c18b85eaf1953499a7c88745d9e9724be0c929d6d",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/studiox4-fillet-v2.6.0.rbz"
+        },
+        {
+          "name": "studiox4-louvres-v2.5.0.rbz",
+          "state": "uploaded",
+          "size": 46405,
+          "digest": "sha256:493f9c1a3c6b971c76796ecca28734fc28d9de9861fa55426a0ccd9a51d9976d",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/studiox4-louvres-v2.5.0.rbz"
+        },
+        {
+          "name": "studiox4-tubes-v1.5.0.rbz",
+          "state": "uploaded",
+          "size": 48118,
+          "digest": "sha256:ac10fcd2bc837dc6a3bfcc0c89da56d97f4dcc3920fe0b86342c10007d2bf857",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/studiox4-tubes-v1.5.0.rbz"
+        },
+        {
+          "name": "x4-shell-v1.1.1.rbz",
+          "state": "uploaded",
+          "size": 47585,
+          "digest": "sha256:d4218b6db246a764640fd6a626e87857d667cc2b69bb8a8893243c7ed09c3d66",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-shell-v1.1.1.rbz"
+        },
+        {
+          "name": "x4-slicer-v1.1.0.rbz",
+          "state": "uploaded",
+          "size": 84716,
+          "digest": "sha256:acf450e6def027ccdaeba68363fd5c82771f31c8b6149bd5fd1edd3caa5b4dbf",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-slicer-v1.1.0.rbz"
+        },
+        {
+          "name": "x4-bezier-line-v1.1.1.rbz",
+          "state": "uploaded",
+          "size": 68134,
+          "digest": "sha256:96ea38969eac55f87589d33d8358b35fc04076d8d9227ec4a5e69016b7c99005",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-bezier-line-v1.1.1.rbz"
+        },
+        {
+          "name": "x4-material-replacer-v1.1.1.rbz",
+          "state": "uploaded",
+          "size": 62079,
+          "digest": "sha256:c437469c6b9dfbb95d46189263fdc9f16ae0dde121f20b89facfc9cc2c4fff5a",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-material-replacer-v1.1.1.rbz"
+        },
+        {
+          "name": "x4-solid-inspector-v1.1.1.rbz",
+          "state": "uploaded",
+          "size": 53125,
+          "digest": "sha256:c6e6b3421dfb94e3f95adaeee0bd592100117db4df9cfcfca24d181a728620fd",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-solid-inspector-v1.1.1.rbz"
+        }
+      ]
+    },
+    "lynchcheng-Assistant01/studiox4-face-tiles": {
+      "tag_name": "v1.13.0",
+      "draft": false,
+      "prerelease": false,
+      "body": "地板與牆面可分別設定磁磚方向。選「水平」或「垂直」後，牆面從完成地坪起排，並以收邊後可見的地磚接縫定位。裸數以 cm 輸入，也可直接輸入明示單位。\n\n工具位於 **擴充功能 → StudioX4 → X4面磁磚分割系統**。從同層的 **主控台 Console** 可以檢查更新、勾選安裝其他工具。原有 Plugins 使用者可直接檢查更新，更新後儲存模型並重開 SketchUp。\n\n安裝包已在 macOS SketchUp 2027.0.300 驗證兩面垂直牆與地坪的對縫。 [使用授權](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/blob/v1.13.0/LICENSE.txt)\n",
+      "assets": [
+        {
+          "name": "studiox4-face-tiles-v1.13.0.rbz",
+          "state": "uploaded",
+          "size": 63041,
+          "digest": "sha256:f5702471789fb89db562c57e3ed7eb2f1baa5b0e42abbdce1b9ed4b6f1ae883d",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.13.0/studiox4-face-tiles-v1.13.0.rbz"
+        }
+      ]
+    },
+    "lynchcheng-Assistant01/studiox4-render-downloads": {
+      "tag_name": "v3.15",
+      "draft": false,
+      "prerelease": false,
+      "body": "# X4 Renderer v3.15\n\n- 自然日光的渲染指令會請 AI 逐一辨識畫面裡既有的吊燈與壁燈，保留日光為主，從各盞燈原有的出光位置與方向補光。細棒壁燈若由背面出光，指示光沿牆面衰減，外殼和圓牆座保留原材質。發光區域的勾選、位置與顏色優先套用。\n- 在 Render 主頁按「預覽材質 ID」，可擷取目前視角，切換貼材質原圖、材質 ID 與發光區域，也可點色塊或搜尋圖例，再勾選要發光的區域。\n- 單張、免費試圖與批次固定輸出 16:9 PNG，提供 1920 × 1080、2560 × 1440、3840 × 2160。原視角等比置中，預覽、成圖與線稿保持對位。\n- 使用工作室中繼模式時，新成圖可在同一台電腦依保留的構圖記錄重新下載，還原原視角的白邊。\n\n可從 Render 面板的「Plugins」，或 SketchUp 的「擴充功能 → StudioX4 → 主控台 Console」檢查更新。較早版本的選單項目可能顯示「Plugins」。也可使用擴充功能管理員安裝 `StudioX4-OpenAI-Render-3.15-mac-windows.rbz`，儲存模型後重開 SketchUp。\n\n安裝包包含 Apple Silicon、Intel Mac 和 Windows x64 輔助程式。本機已核對燈具渲染指令、試圖輸出和材質 ID 預覽。實際生成的打光效果與 Windows 原生 SketchUp 操作待實機驗證。\n",
+      "assets": [
+        {
+          "name": "StudioX4-OpenAI-Render-3.15-mac-windows.rbz",
+          "state": "uploaded",
+          "size": 6714117,
+          "digest": "sha256:9aa83c5eaa0e9ae6f716b31d6081c5f637a0ed86c1f6962fe69319a1c1a56aaf",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.15/StudioX4-OpenAI-Render-3.15-mac-windows.rbz"
+        }
+      ]
+    }
+  }
+}
