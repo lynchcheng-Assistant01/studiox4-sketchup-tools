@@ -2,66 +2,66 @@
   "schema": 1,
   "releases": {
     "lynchcheng-Assistant01/studiox4-sketchup-tools": {
-      "tag_name": "v2026.12.9",
+      "tag_name": "v2026.12.10",
       "draft": false,
       "prerelease": false,
-      "body": "# StudioX4 SketchUp 建模外掛 v2026.12.9\n\nStudioX4 主控台 1.0.0 可獨立安裝。從 **擴充功能 → StudioX4 → 主控台 Console** 開啟後，可查看十款外掛的版本，逐款安裝或勾選多款安裝。已載入的工具可從同一個 StudioX4 選單啟動。本頁提供八款建模工具及獨立主控台的 RBZ。\n\n## 本次改進\n\n- **圓角倒角 2.6.0、格柵／百葉 2.5.0、線轉管 1.5.0** 尺寸欄預設用 cm。仍可在數字後明寫單位，例如 `25 mm`。既有的 mm 設定會換算為相同尺寸。\n- **X4 Shell 1.1.1** 改進斜扭曲面的斜接與尖折外側的圓角。建立模型前會再核對來源幾何。\n- **X4 Slicer 1.1.0** 可從封閉母體建立原位組裝和 Z=0 排料，並匯出總排料 DXF、逐件 PNG 和接點 CSV。輸出可保留內孔與中文件號。\n- **X4 Bezier Line 1.1.1** 新增截面放樣、沿導線放樣與三至四邊的邊界蒙皮。選取資料足夠就會顯示預覽，可繼續選取或按 **確定建立**。\n- **X4 Material Replacer 1.1.1** 新增獨立 UV 入口，可直接預覽圓柱貼圖格線。滴管選取後可留在原工具繼續工作。\n- **X4 Solid Inspector 1.1.1** 可從預覽指定要修補的單一開口，同時保留其他開口。\n\n## 安裝與更新\n\n- **第一次安裝**可下載 `studiox4-console-v1.0.0.rbz` 或所需工具，從 SketchUp 的 **擴充功能管理員 → 安裝擴充功能** 選取 RBZ。\n- **已安裝舊版**可從 **擴充功能 → StudioX4 → Plugins** 按 **檢查更新**，再選各款的 **立即更新**。如果舊版無法查版，可用擴充功能管理員安裝任一新版 RBZ。\n- **安裝完成後**先儲存模型，再重新開啟 SketchUp。每份 RBZ 的 SHA-256 收錄於 `SHA256SUMS.txt`。\n\n同批另有獨立下載。 [面磁磚分割 v1.13.0](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.0) · [X4 Renderer v3.15](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.15)\n",
+      "body": "# StudioX4 SketchUp 建模外掛 v2026.12.10\n\n- **X4 Shell 1.1.2** 的「自動接合」先嘗試精確斜接，曲面交點需要時會改用近似接合。預覽會標示接合方式與量測結果。曲面近似會顯示兩層殼面的最薄值與局部隔距抽測。厚度或方向造成網格翻面時會中止建立，供你調整後重試。亦處理端面含多個共線邊點的封閉曲面。\n- **X4 Solid Inspector 1.1.2** 可選取多個群組或元件，用「全部修補」一鍵處理可辨識的缺面。側牆缺面可與其他可辨識缺面一起補好，成對的頂、底開口會保留。若要封其中一端，可先逐面預覽再點「修補此面」。整批修補可用一次「復原」撤銷。\n\n已安裝的工具可從 **擴充功能 → StudioX4 → 主控台 Console → 檢查更新** 選擇 **立即更新**。舊版 **Plugins** 也可用 **檢查更新**。首次使用可下載個別 RBZ，從 SketchUp 的 **擴充功能管理員 → 安裝擴充功能** 安裝。儲存模型後重新開啟 SketchUp。\n\n本批提供八款工具及獨立主控台的安裝包，逐檔 SHA‑256 見 `SHA256SUMS.txt`。\n\n[面磁磚分割 v1.13.0](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.0) · [X4 Renderer v3.15](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.15)\n",
       "assets": [
         {
           "name": "studiox4-fillet-v2.6.0.rbz",
           "state": "uploaded",
           "size": 55861,
           "digest": "sha256:9712e40fe40d982eb3fc525c18b85eaf1953499a7c88745d9e9724be0c929d6d",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/studiox4-fillet-v2.6.0.rbz"
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/studiox4-fillet-v2.6.0.rbz"
         },
         {
           "name": "studiox4-louvres-v2.5.0.rbz",
           "state": "uploaded",
           "size": 46405,
           "digest": "sha256:493f9c1a3c6b971c76796ecca28734fc28d9de9861fa55426a0ccd9a51d9976d",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/studiox4-louvres-v2.5.0.rbz"
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/studiox4-louvres-v2.5.0.rbz"
         },
         {
           "name": "studiox4-tubes-v1.5.0.rbz",
           "state": "uploaded",
           "size": 48118,
           "digest": "sha256:ac10fcd2bc837dc6a3bfcc0c89da56d97f4dcc3920fe0b86342c10007d2bf857",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/studiox4-tubes-v1.5.0.rbz"
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/studiox4-tubes-v1.5.0.rbz"
         },
         {
-          "name": "x4-shell-v1.1.1.rbz",
+          "name": "x4-shell-v1.1.2.rbz",
           "state": "uploaded",
-          "size": 47585,
-          "digest": "sha256:d4218b6db246a764640fd6a626e87857d667cc2b69bb8a8893243c7ed09c3d66",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-shell-v1.1.1.rbz"
+          "size": 55962,
+          "digest": "sha256:7251a2caa424ad4ba53ed8c9ff8e6d2fe4ee50faa5fb5d76df070fd69f254046",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/x4-shell-v1.1.2.rbz"
         },
         {
           "name": "x4-slicer-v1.1.0.rbz",
           "state": "uploaded",
           "size": 84716,
           "digest": "sha256:acf450e6def027ccdaeba68363fd5c82771f31c8b6149bd5fd1edd3caa5b4dbf",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-slicer-v1.1.0.rbz"
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/x4-slicer-v1.1.0.rbz"
         },
         {
           "name": "x4-bezier-line-v1.1.1.rbz",
           "state": "uploaded",
           "size": 68134,
           "digest": "sha256:96ea38969eac55f87589d33d8358b35fc04076d8d9227ec4a5e69016b7c99005",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-bezier-line-v1.1.1.rbz"
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/x4-bezier-line-v1.1.1.rbz"
         },
         {
           "name": "x4-material-replacer-v1.1.1.rbz",
           "state": "uploaded",
           "size": 62079,
           "digest": "sha256:c437469c6b9dfbb95d46189263fdc9f16ae0dde121f20b89facfc9cc2c4fff5a",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-material-replacer-v1.1.1.rbz"
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/x4-material-replacer-v1.1.1.rbz"
         },
         {
-          "name": "x4-solid-inspector-v1.1.1.rbz",
+          "name": "x4-solid-inspector-v1.1.2.rbz",
           "state": "uploaded",
-          "size": 53125,
-          "digest": "sha256:c6e6b3421dfb94e3f95adaeee0bd592100117db4df9cfcfca24d181a728620fd",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.9/x4-solid-inspector-v1.1.1.rbz"
+          "size": 56333,
+          "digest": "sha256:e969f36dcef118617c33a0291c05da92260203e4f397333eb530a2969c1f26d4",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/x4-solid-inspector-v1.1.2.rbz"
         }
       ]
     },
