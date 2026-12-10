@@ -213,17 +213,17 @@
       ]
     },
     "lynchcheng-Assistant01/studiox4-render-downloads": {
-      "tag_name": "v3.15",
+      "tag_name": "v3.16",
       "draft": false,
       "prerelease": false,
-      "body": "# X4 Renderer v3.15\n\n- 自然日光的渲染指令會請 AI 逐一辨識畫面裡既有的吊燈與壁燈，保留日光為主，從各盞燈原有的出光位置與方向補光。細棒壁燈若由背面出光，指示光沿牆面衰減，外殼和圓牆座保留原材質。發光區域的勾選、位置與顏色優先套用。\n- 在 Render 主頁按「預覽材質 ID」，可擷取目前視角，切換貼材質原圖、材質 ID 與發光區域，也可點色塊或搜尋圖例，再勾選要發光的區域。\n- 單張、免費試圖與批次固定輸出 16:9 PNG，提供 1920 × 1080、2560 × 1440、3840 × 2160。原視角等比置中，預覽、成圖與線稿保持對位。\n- 使用工作室中繼模式時，新成圖可在同一台電腦依保留的構圖記錄重新下載，還原原視角的白邊。\n\n可從 Render 面板的「Plugins」，或 SketchUp 的「擴充功能 → StudioX4 → 主控台 Console」檢查更新。較早版本的選單項目可能顯示「Plugins」。也可使用擴充功能管理員安裝 `StudioX4-OpenAI-Render-3.15-mac-windows.rbz`，儲存模型後重開 SketchUp。\n\n安裝包包含 Apple Silicon、Intel Mac 和 Windows x64 輔助程式。本機已核對燈具渲染指令、試圖輸出和材質 ID 預覽。實際生成的打光效果與 Windows 原生 SketchUp 操作待實機驗證。\n",
+      "body": "# X4 Renderer 3.16\n\n- 個人模式會在開啟面板時直接確認已儲存的 OpenAI 專案金鑰。檢查完成後即可沿用。首次設定或主動選擇「更換金鑰」時才會開啟輸入流程。\n- 系統憑證庫暫時無法讀取時，可按「重新檢查金鑰」。金鑰已儲存但需要 macOS 授權時，面板會顯示「授權此 Mac」。\n- 選用 StudioX4 帳號的使用者，開啟面板即顯示工作室連線狀態。Apple Silicon 與 Intel Mac 沿用 3.15 的憑證助手。\n\n可從 **擴充功能 → StudioX4 → 主控台 Console → 檢查更新** 更新 Renderer。首次安裝請在 Assets 下載 `StudioX4-OpenAI-Render-3.16-mac-windows.rbz`，由 SketchUp 擴充功能管理員安裝。儲存模型後重開 SketchUp。\n",
       "assets": [
         {
-          "name": "StudioX4-OpenAI-Render-3.15-mac-windows.rbz",
+          "name": "StudioX4-OpenAI-Render-3.16-mac-windows.rbz",
           "state": "uploaded",
-          "size": 6714117,
-          "digest": "sha256:9aa83c5eaa0e9ae6f716b31d6081c5f637a0ed86c1f6962fe69319a1c1a56aaf",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.15/StudioX4-OpenAI-Render-3.15-mac-windows.rbz"
+          "size": 6716164,
+          "digest": "sha256:15322c9674387b9fcd0a1cde4460dd6c30ed7685c8a95e4ad05c1d906f9a0bad",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.16/StudioX4-OpenAI-Render-3.16-mac-windows.rbz"
         }
       ]
     }
