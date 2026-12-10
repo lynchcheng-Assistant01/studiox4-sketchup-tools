@@ -13,11 +13,11 @@
 | X4 圓角倒角 | 2.6.0 | 圓角倒角 |
 | X4 格柵／百葉 | 2.5.0 | 格柵／百葉 |
 | X4 線轉管 | 1.5.0 | 線轉管／型材 |
-| X4 Shell | 1.1.1 | 曲面加厚 |
+| X4 Shell | 1.1.2 | 曲面加厚 |
 | X4 Slicer | 1.1.0 | 切片、組裝預覽、總排料 DXF、接點清單 CSV |
 | X4 Bezier Line | 1.1.1 | 建立曲線、編輯曲線、截面放樣、沿導線放樣、邊界蒙皮 |
 | X4 Material Replacer | 1.1.1 | 點選取代、材質滴管、UV 預覽 |
-| X4 Solid Inspector | 1.1.1 | 實體檢查 |
+| X4 Solid Inspector | 1.1.2 | 實體檢查 |
 
 macOS 的 SketchUp 2026 及較早版本可從 **View → Customize Toolbar** 調整上方工具列，或從 **View → Tool Palettes** 顯示浮動工具板。SketchUp 2027 和 Windows 可從 **View → Toolbars** 管理工具列。 [SketchUp 工具列](https://help.sketchup.com/en/sketchup/toolbars) · [較早 macOS 版的工具列](https://help.sketchup.com/en/mac-os-older-versions)
 
@@ -25,7 +25,7 @@ macOS 的 SketchUp 2026 及較早版本可從 **View → Customize Toolbar** 調
 
 | 正式發行 | 安裝包 |
 | --- | --- |
-| [建模外掛組 v2026.12.9](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.9) | 八款建模工具及獨立主控台 1.0.0 |
+| [建模外掛組 v2026.12.10](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.10) | 八款建模工具及獨立主控台 1.0.0 |
 | [面磁磚分割 v1.13.0](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.0) | 面磁磚分割 |
 | [X4 Renderer v3.15](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.15) | Renderer 的 Mac／Windows 通用 RBZ |
 
@@ -43,7 +43,7 @@ python3 scripts/build_rbz.py --console-only --date 2026-12-07 --output dist
 三個 GitHub Releases 上架後，將十款工具和獨立主控台的已核對 RBZ 放入同一目錄，以正式發行資料產生兩份索引。
 
 ```sh
-python3 scripts/build_release_index.py --family v2026.12.9 \
+python3 scripts/build_release_index.py --family v2026.12.10 \
   --tiles v1.13.0 --renderer v3.15 --assets dist \
   --console-output catalog/console-v2.json
 ```
