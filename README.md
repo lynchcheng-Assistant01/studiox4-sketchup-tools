@@ -4,7 +4,7 @@
 
 ## 下載與安裝
 
-1. 第一次使用可下載獨立的 [StudioX4 主控台 1.0.0 RBZ](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/studiox4-console-v1.0.0.rbz)。三個正式發行頁也提供各款的獨立 RBZ。 [建模外掛組 v2026.12.10](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.10) · [面磁磚分割 v1.13.0](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.0) · [X4 Renderer v3.16](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.16)
+1. 第一次使用可下載獨立的 [StudioX4 主控台 1.0.0 RBZ](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/download/v2026.12.10/studiox4-console-v1.0.0.rbz)。三個正式發行頁也提供各款的獨立 RBZ。 [建模外掛組 v2026.12.10](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.10) · [面磁磚分割 v1.13.1](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.1) · [X4 Renderer v3.16](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.16)
 2. 從 **擴充功能管理員 → 安裝擴充功能** 選取 RBZ。先存模型，再重新開啟 SketchUp。
 3. 由 **擴充功能 → StudioX4 → 主控台 Console** 檢查更新。可逐款安裝、勾選多款安裝，或選 **全選未安裝**。已有新版的工具會顯示 **立即更新**。
 4. 出現「已安裝，待重開」後，儲存模型並重新開啟 SketchUp。舊版 **Plugins** 可用 **檢查更新** 取得新版。若舊頁出現 GitHub 403，可從擴充功能管理員安裝一份新版 RBZ 後重開。
@@ -12,7 +12,7 @@
 | 外掛 | 本批版號 | 適用工作 |
 | --- | --- | --- |
 | X4 Renderer | 3.16 | 生成渲染圖與預覽材質 ID。 |
-| 面磁磚分割 | 1.13.0 | 為地板、牆面與天花放樣，生成整磚、裁切磚與轉角收邊。 |
+| 面磁磚分割 | 1.13.1 | 為地板、牆面與天花放樣，生成整磚、裁切磚與轉角收邊。 |
 | 圓角倒角 | 2.6.0 | 為實體的全部或部分稜線製作圓角、倒角。 |
 | 格柵／百葉 | 2.5.0 | 依面的邊界和開口，生成指定方向、寬深與傾角的葉片。 |
 | 線轉管 | 1.5.0 | 將選取的路徑轉成指定截面的管件，處理轉角與分岔。 |

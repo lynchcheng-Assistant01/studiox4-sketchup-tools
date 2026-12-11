@@ -66,17 +66,17 @@
       ]
     },
     "lynchcheng-Assistant01/studiox4-face-tiles": {
-      "tag_name": "v1.13.0",
+      "tag_name": "v1.13.1",
       "draft": false,
       "prerelease": false,
-      "body": "地板與牆面可分別設定磁磚方向。選「水平」或「垂直」後，牆面從完成地坪起排，並以收邊後可見的地磚接縫定位。裸數以 cm 輸入，也可直接輸入明示單位。\n\n工具位於 **擴充功能 → StudioX4 → X4面磁磚分割系統**。從同層的 **主控台 Console** 可以檢查更新、勾選安裝其他工具。原有 Plugins 使用者可直接檢查更新，更新後儲存模型並重開 SketchUp。\n\n安裝包已在 macOS SketchUp 2027.0.300 驗證兩面垂直牆與地坪的對縫。 [使用授權](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/blob/v1.13.0/LICENSE.txt)\n",
+      "body": "# X4 面磁磚分割 1.13.1\n\n- 單獨鋪牆時，可以直接點牆上的放樣起點，再沿牆水平或鉛直點第二點，也可按 Enter 自動取向。「對縫」將縫交點放在起點，「對心」將一片磚的中心放在起點。牆磚會鋪到起點的上下兩側，矩形磚的長邊沿用「牆磚方向」設定。\n- 從樑下點選樑底時，「水平面用途」設為「自動」即可把打底與磁磚鋪在樑的下方。手動指定「地板」或「天花」仍可決定水平面的施工側。\n- 地板與相鄰牆面一起選取時，仍依完成地坪起排並對齊可見的地磚接縫。\n\n可從 **擴充功能 → StudioX4 → 主控台 Console → 檢查更新** 更新面磁磚。更新後儲存模型並重新開啟 SketchUp。第一次安裝可在 Assets 下載 studiox4-face-tiles-v1.13.1.rbz，由 SketchUp 擴充功能管理員安裝。 [使用授權](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/blob/v1.13.1/LICENSE.txt)\n",
       "assets": [
         {
-          "name": "studiox4-face-tiles-v1.13.0.rbz",
+          "name": "studiox4-face-tiles-v1.13.1.rbz",
           "state": "uploaded",
-          "size": 63041,
-          "digest": "sha256:f5702471789fb89db562c57e3ed7eb2f1baa5b0e42abbdce1b9ed4b6f1ae883d",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.13.0/studiox4-face-tiles-v1.13.0.rbz"
+          "size": 66151,
+          "digest": "sha256:7442a5ad97612f0c6040c8e502f9949477ee9895603346bee8707f51d8d5c79a",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/download/v1.13.1/studiox4-face-tiles-v1.13.1.rbz"
         }
       ]
     },

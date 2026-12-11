@@ -9,7 +9,7 @@
 | 外掛 | 本批版號 | 主要指令 |
 | --- | --- | --- |
 | X4 Renderer | 3.16 | Render、材質 ID 預覽 |
-| X4 面磁磚分割 | 1.13.0 | 面磁磚分割 |
+| X4 面磁磚分割 | 1.13.1 | 面磁磚分割 |
 | X4 圓角倒角 | 2.6.0 | 圓角倒角 |
 | X4 格柵／百葉 | 2.5.0 | 格柵／百葉 |
 | X4 線轉管 | 1.5.0 | 線轉管／型材 |
@@ -26,7 +26,7 @@ macOS 的 SketchUp 2026 及較早版本可從 **View → Customize Toolbar** 調
 | 正式發行 | 安裝包 |
 | --- | --- |
 | [建模外掛組 v2026.12.10](https://github.com/lynchcheng-Assistant01/studiox4-sketchup-tools/releases/tag/v2026.12.10) | 八款建模工具及獨立主控台 1.0.0 |
-| [面磁磚分割 v1.13.0](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.0) | 面磁磚分割 |
+| [面磁磚分割 v1.13.1](https://github.com/lynchcheng-Assistant01/studiox4-face-tiles/releases/tag/v1.13.1) | 面磁磚分割 |
 | [X4 Renderer v3.16](https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/tag/v3.16) | Renderer 的 Mac／Windows 通用 RBZ |
 
 ## 建置與發行索引
@@ -44,7 +44,7 @@ python3 scripts/build_rbz.py --console-only --date 2026-12-07 --output dist
 
 ```sh
 python3 scripts/build_release_index.py --family v2026.12.10 \
-  --tiles v1.13.0 --renderer v3.16 --assets dist \
+  --tiles v1.13.1 --renderer v3.16 --assets dist \
   --console-output catalog/console-v2.json
 ```
 
