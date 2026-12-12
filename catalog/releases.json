@@ -81,17 +81,17 @@
       ]
     },
     "lynchcheng-Assistant01/studiox4-render-downloads": {
-      "tag_name": "v3.16",
+      "tag_name": "v3.20",
       "draft": false,
       "prerelease": false,
-      "body": "# X4 Renderer 3.16\n\n- 個人模式會在開啟面板時直接確認已儲存的 OpenAI 專案金鑰。檢查完成後即可沿用。首次設定或主動選擇「更換金鑰」時才會開啟輸入流程。\n- 系統憑證庫暫時無法讀取時，可按「重新檢查金鑰」。金鑰已儲存但需要 macOS 授權時，面板會顯示「授權此 Mac」。\n- 選用 StudioX4 帳號的使用者，開啟面板即顯示工作室連線狀態。Apple Silicon 與 Intel Mac 沿用 3.15 的憑證助手。\n\n可從 **擴充功能 → StudioX4 → 主控台 Console → 檢查更新** 更新 Renderer。首次安裝請在 Assets 下載 `StudioX4-OpenAI-Render-3.16-mac-windows.rbz`，由 SketchUp 擴充功能管理員安裝。儲存模型後重開 SketchUp。\n",
+      "body": "X4 Renderer 3.20 整合 3.17 至 3.20 的改進，支援 Apple Silicon、Intel Mac 和 Windows x64。\n\n- **跨視角材質同步**　選取模型中的物件，可用原圖或 A／B 成圖檢查各景選區。成圖有偏移時可選用邊緣校準，放大核對後再勾選要替換材質的視角。正式同步每景會送出一張。已儲存的模型也能在本機記住設計指示、核准材質及場景。\n- **局部重繪**　新增紅圈、箭頭、手繪與指定物件。紅筆提示位置，藍色顯示允許修改的範圍。使用物件選取時請先擷取材質 ID。\n- **AI 審圖**　個人 API 可逐張審圖，或選擇自動審查新成圖。會將縮圖和燈具資訊送至 OpenAI，每張另計費，自動審圖預設關閉。macOS 首次使用時請核對審圖助手 studiox4-review-client。審圖建議請先核對再帶入局部重繪。\n- **燈具與擷取**　可分組核對燈具或逐面選擇，細燈帶會補取樣。模型與設定不變時，單張重複出圖可沿用最近一次擷取。\n\n從「擴充功能 → StudioX4 → 主控台 Console」檢查更新。第一次安裝可下載 StudioX4-OpenAI-Render-3.20-mac-windows.rbz，從 SketchUp 的擴充功能管理員安裝。完成後請儲存模型並重新開啟 SketchUp。\n",
       "assets": [
         {
-          "name": "StudioX4-OpenAI-Render-3.16-mac-windows.rbz",
+          "name": "StudioX4-OpenAI-Render-3.20-mac-windows.rbz",
           "state": "uploaded",
-          "size": 6716164,
-          "digest": "sha256:15322c9674387b9fcd0a1cde4460dd6c30ed7685c8a95e4ad05c1d906f9a0bad",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.16/StudioX4-OpenAI-Render-3.16-mac-windows.rbz"
+          "size": 7153761,
+          "digest": "sha256:6bfee711aa90156d15d6ef54afe1ed437629f99c7d1bf8a53703d8ff90433d98",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.20/StudioX4-OpenAI-Render-3.20-mac-windows.rbz"
         }
       ]
     }
