@@ -81,17 +81,17 @@
       ]
     },
     "lynchcheng-Assistant01/studiox4-render-downloads": {
-      "tag_name": "v3.22",
+      "tag_name": "v3.23",
       "draft": false,
       "prerelease": false,
-      "body": "## X4 Renderer v3.22\n\n### 建築攝影・自然光\n\n- 從模型實際可見的玻璃、天空及遮擋判讀窗光方向，讓自然光和現有燈具共同塑造空間。成圖下方可查看判讀結果。\n- 保留材質 ID 的選區與介面圖例，部分情境改用貼近原材質的識別色送出。檢查大片淺色表面的異常變暗時，全程在本機執行，不會自動重送或另計費。\n- 取景時暫時略過明確標示、水平且以線條為主的平面 CAD 底圖，完成後恢復顯示。\n- 預覽材質 ID 後若改了光線、尺寸、品質或材質，會要求重新擷取或還原設定，避免送出和畫面不同的參數。\n\n### 使用方式\n\n單張和批次都能從「光線」選擇「建築攝影・自然光」。要沿用前一版的攝影方式，可選「自然日光」。建議先以正常模式看全景，需要近看表面細節再選超精緻。正式出圖及選用 AI 審圖依原有方式計費。請對照原模型，特別核對窗景、家具色彩和反射。判讀結果不等於精確的日照模擬。\n\n從 SketchUp「擴充功能 → StudioX4 → 主控台 Console」按「檢查更新」，在 X4 Renderer 按「更新」。儲存工作並重新啟動 SketchUp，確認面板顯示 v3.22。\n\n手動安裝請選取 `StudioX4-OpenAI-Render-3.22-mac-windows.rbz`。可用 `SHA256SUMS.txt` 核對下載。此 GitHub 發行包未經 Trimble 簽署。包含 Apple Silicon、Intel Mac 及 Windows x64。實機測試使用 macOS 的 SketchUp 2027，Windows 為交叉編譯與相容性測試。\n",
+      "body": "## X4 Renderer v3.23\n\n### 非 16:9 視窗自動滿版\n\n直接按「開始渲染」就會出圖。單張與批次直接渲染都不需要先確認預覽，也不必改 SketchUp 視窗大小。\n\n- 從目前視角中央等比擷取 16:9，消除因視窗比例不同而加上的白邊。偏窄或直式畫面裁上下，超寬畫面裁左右。若想保留靠近邊緣的物件，可先將鏡頭稍微拉遠。\n- 貼材質圖、線稿、材質 ID、發光面和物件選區共用相同取景範圍。修正固定寬幅平行投影的匯出與選區對位。\n- 保留 1920 × 1080、2560 × 1440 和 3840 × 2160 三種尺寸。「免費試圖」和「先核對設定」仍可選用。舊成圖維持原構圖。\n\n### 更新\n\n在 SketchUp 的「擴充功能 → StudioX4 → 主控台 Console」按「檢查更新」，再按 X4 Renderer 的「更新」。儲存工作，完全退出並重新開啟 SketchUp，確認面板顯示 v3.23。\n\n也可下載 StudioX4-OpenAI-Render-3.23-mac-windows.rbz 手動安裝，校驗值見 SHA256SUMS.txt。支援 Apple Silicon、Intel Mac 及 Windows x64。此 GitHub 版本未經 Trimble 簽署。本輪於 macOS 的 SketchUp 2027 測試取景和本機出圖。Windows 經交叉編譯與相容性測試，未做 Windows 桌面實測。\n",
       "assets": [
         {
-          "name": "StudioX4-OpenAI-Render-3.22-mac-windows.rbz",
+          "name": "StudioX4-OpenAI-Render-3.23-mac-windows.rbz",
           "state": "uploaded",
-          "size": 7409282,
-          "digest": "sha256:80b0c979f427830c3792ddf0f9efc74605d09b8782b6a697e38d4c87590aa958",
-          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.22/StudioX4-OpenAI-Render-3.22-mac-windows.rbz"
+          "size": 7423339,
+          "digest": "sha256:82f73a9a2afd75ed7be409b9c96fe64f97ce1e66ac84f9959e389dbbe7b6365c",
+          "browser_download_url": "https://github.com/lynchcheng-Assistant01/studiox4-render-downloads/releases/download/v3.23/StudioX4-OpenAI-Render-3.23-mac-windows.rbz"
         }
       ]
     }
